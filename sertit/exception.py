@@ -17,8 +17,23 @@
 
 
 class SertitException(Exception):
-    """A base class for Sertit exceptions."""
+    """
+    A base class for Sertit exceptions.
+
+    Example:
+        >>> try:
+        ...     raise SertitException("something went wrong")
+        ... except SertitException as e:
+        ...     print(e)
+        something went wrong
+    """
 
 
 class ListCondaEnvError(SertitException):
-    """Raised when listing conda environments fails."""
+    """
+    Raised when listing conda environments fails.
+
+    Example:
+        >>> issubclass(ListCondaEnvError, SertitException)
+        True
+    """

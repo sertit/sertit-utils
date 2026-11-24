@@ -37,6 +37,12 @@ def scale(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
 
     Returns:
         AnyNumpyArray: Scaled matrix
+
+    Example:
+        >>> arr = np.arange(4, dtype=float).reshape(2, 2) * 10
+        >>> s = scale(arr, perc=0)
+        >>> (float(s.min()), float(s.max()))
+        (0.0, 1.0)
     """
     # Convert to float
     f_arr = array.astype(np.float32)
@@ -94,6 +100,11 @@ def scale_to_uint8(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
 
     Returns:
         AnyNumpyArray: Rescaled array from 0 to 255 saved in uint8
+
+    Example:
+        >>> u = scale_to_uint8(np.array([[0., 255.]]), perc=0)
+        >>> (u.dtype, int(u.min()), int(u.max()))
+        (dtype('uint8'), 1, 255)
     """
     # Convert it to uint8
     scaled_arr = (scale(array, perc=perc) * 254 + 1).astype(np.uint8)

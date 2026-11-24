@@ -39,5 +39,9 @@ def get_max_cores() -> int:
 
     Returns:
         int: The maximum number of processor cores to be used.
+
+    Example:
+        >>> isinstance(get_max_cores(), int)
+        True
     """
     return int(os.getenv(SU_MAX_CORE, MAX_CORES))

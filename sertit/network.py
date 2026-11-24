@@ -66,6 +66,16 @@ def exponential_backoff(
             is not defined), it will be set to :code:`EXP_BACK_OFF_ABS_MAX_RETRIES` (or 100).
         desc (str): Description of the network request being attempted
         random_state (int): Seed to the random number generator (optional)
+
+    Example:
+        >>> calls = {"n": 0}
+        >>> def req():
+        ...     calls["n"] += 1
+        ...     if calls["n"] < 2:
+        ...         raise ConnectionError("flaky network")
+        ...     return "ok"
+        >>> exponential_backoff(req, 0.01, 2.0, 10.0, 3, "demo", random_state=42)
+        'ok'
     """
 
     abs_max_tries = int(os.environ.get("EXP_BACK_OFF_ABS_MAX_RETRIES", "100"))

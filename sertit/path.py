@@ -45,9 +45,11 @@ def get_root_path() -> AnyPathType:
         AnyPathType: The root path
 
     Example:
-        >>> get_root_path()
-        '/'  # on Linux
-        # 'C:/' on Windows (if you run this code from the C: drive)
+        >>> root = get_root_path()
+        >>> root.is_absolute()
+        True
+        >>> str(root).endswith(os.sep)
+        True
     """
     return AnyPath(os.path.abspath(os.sep))
 
@@ -65,17 +67,11 @@ def listdir_abspath(directory: AnyPathStrType) -> list:
         list: Absolute paths of all files in the given directory
 
     Example:
-        >>> folder = "."
-        >>> listdir_abspath(folder)
-        ['D:/_SERTIT_UTILS/sertit-utils/sertit/files.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/logs.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/misc.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/network.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/rasters_rio.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/strings.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/vectors.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/version.py',
-        'D:/_SERTIT_UTILS/sertit-utils/sertit/__init__.py']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     folder = AnyPath(tmp)
+        ...     _ = (folder / "a.txt").write_text("x")
+        ...     [p.name for p in listdir_abspath(folder)]
+        ['a.txt']
     """
     dirpath = AnyPath(directory)
 
@@ -95,7 +91,7 @@ def to_abspath(
     - If it is a file (aka has an extension), it raises an exception
     - If it is a folder, it creates it
 
-    To be used with argparse to retrieve the absolute path of a file, like:
+    To be used with argparse to retrieve the absolute path of a file.
 
     Args:
         raw_path (AnyPathStrType): Path as a string (relative or absolute)
@@ -107,12 +103,16 @@ def to_abspath(
         AnyPathType: Absolute path
 
     Example:
-        >>> parser = argparse.ArgumentParser()
-        >>> # Add config file path key
-        >>> parser.add_argument(
-        >>>     "--config",
-        >>>     help="Config file path (absolute or relative)",
-        >>> )
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     res = to_abspath(AnyPath(tmp) / "new_dir")
+        ...     print((res.is_absolute(), res.exists()))
+        ...     try:
+        ...         to_abspath(AnyPath(tmp) / "nope.txt")
+        ...     except FileNotFoundError:
+        ...         print("raised")
+        ...
+        (True, True)
+        raised
     """
     abs_path = AnyPath(raw_path).resolve()
 
@@ -142,10 +142,11 @@ def real_rel_path(raw_path: AnyPathStrType, start: AnyPathStrType) -> AnyPathTyp
         AnyPathType: Relative path
 
     Example:
-        >>> path = r'D:/_SERTIT_UTILS/sertit-utils/sertit'
-        >>> start = os.path.join(".", "..", "..")
-        >>> real_rel_path(path, start)
-        'sertit-utils/sertit'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     file_path = AnyPath(tmp) / "sub" / "file.txt"
+        ...     rel = real_rel_path(file_path, tmp)
+        ...     (rel.is_absolute(), list(rel.parts))
+        (False, ['sub', 'file.txt'])
     """
     raw_path = AnyPath(raw_path)
     start = AnyPath(start)
@@ -169,9 +170,13 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list:
         list: All files contained in the given archive
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> get_archived_file_list(arch_path)
-        ['file_1.txt', 'file_2.tif', 'file_3.xml', 'file_4.geojson']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     arch_path = AnyPath(tmp) / "zip.zip"
+        ...     with zipfile.ZipFile(arch_path, "w") as z:
+        ...         _ = z.writestr("file_1.txt", "x")
+        ...         _ = z.writestr("file_2.tif", "x")
+        ...     get_archived_file_list(arch_path)
+        ['file_1.txt', 'file_2.tif']
     """
     archive_path = AnyPath(archive_path)
     if archive_path.suffix == ".zip":
@@ -223,9 +228,11 @@ def get_archived_path(
         list | AnyPathType: Path from inside the zipfile
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> path = get_archived_path(arch_path, file_regex)
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     arch_path = AnyPath(tmp) / "zip.zip"
+        ...     with zipfile.ZipFile(arch_path, "w") as z:
+        ...         _ = z.writestr("dir/filename.tif", "x")
+        ...     get_archived_path(arch_path, ".*filename.tif")  # Use .* for any character
         'dir/filename.tif'
     """
     # Get file list
@@ -285,12 +292,13 @@ def get_archived_rio_path(
         list | AnyPathType: Band path that can be read by rasterio
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> path = get_archived_rio_path(arch_path, file_regex)
-        'zip+file://D:/path/to/output.zip!dir/filename.tif'
-        >>> rasterio.open(path)
-        <open DatasetReader name='zip+file://D:/path/to/output.zip!dir/filename.tif' mode='r'>
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     arch_path = AnyPath(tmp) / "output.zip"
+        ...     with zipfile.ZipFile(arch_path, "w") as z:
+        ...         _ = z.writestr("dir/filename.tif", "x")
+        ...     p = get_archived_rio_path(arch_path, ".*filename.tif")
+        ...     (p.startswith("/vsizip/"), p.endswith("dir/filename.tif"))
+        (True, True)
     """
     archive_path = AnyPath(archive_path)
     ext = get_ext(archive_path)
@@ -345,11 +353,11 @@ def get_filename(file_path: AnyPathStrType, other_exts: list | str = None) -> st
         str: File name (without extension)
 
     Example:
-        >>> file_path = 'D:/path/to/filename.zip'
+        >>> file_path = 'filename.zip'
         >>> get_filename(file_path)
         'filename'
 
-        >>> file_path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0.B01.tif'
+        >>> file_path = 'HLS.L30.T42RVR.2022240T055634.v2.0.B01.tif'
         >>> get_filename(file_path)
         'HLS.L30.T42RVR.2022240T055634.v2.0.B01'
 
@@ -361,13 +369,15 @@ def get_filename(file_path: AnyPathStrType, other_exts: list | str = None) -> st
         >>> get_filename(folder_path)
         'S1A_IW_GRDH_1SDV_20260523T071052_20260523T071117_064641_082495_04CE'
 
-        >>> file_path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0'  # Must exist
-        >>> get_filename(file_path)
-        'HLS.L30.T42RVR.2022240T055634.v2.0'
-
-        >>> file_path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0'  # If not existing...
-        >>> get_filename(file_path)
-        'HLS.L30.T42RVR.2022240T055634.v2'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     folder = base / "HLS.L30.T42RVR.2022240T055634.v2.0"
+        ...     folder.mkdir()
+        ...     print(get_filename(folder))  # Existing folder: the trailing '.0' is kept
+        ...     print(get_filename(base / "HLS.L30.T42RVR.2022240T055634.v9.0"))  # If not existing...
+        ...
+        HLS.L30.T42RVR.2022240T055634.v2.0
+        HLS.L30.T42RVR.2022240T055634.v9
     """
     file_path = AnyPath(file_path)
 
@@ -424,36 +434,35 @@ def get_ext(
         str: File or directory extension
 
     Example:
-        >>> path = 'D:/path/to/filename.zip'
+        >>> path = 'filename.zip'
         >>> get_ext(path)
         '.zip'
 
-        >>> path = 'D:/path/to/filename.zip'
         >>> get_ext(path, start_with_point=False)
         'zip'
 
-        >>> path = 'D:/path/to/filename.tar.gz'
-        >>> get_ext(path)
+        >>> get_ext('filename.tar.gz')
         '.tar.gz'
 
-        >>> path = 'D:/S1A_IW_GRDH_1SDV_20260523T071052_20260523T071117_064641_082495_04CE.SAFE.zip'
-        >>> get_ext(path)
+        >>> get_ext('S1A_IW_GRDH_1SDV_20260523T071052_20260523T071117_064641_082495_04CE.SAFE.zip')
         '.zip'
 
-        >>> path = 'D:/S1A_IW_GRDH_1SDV_20260523T071052_20260523T071117_064641_082495_04CE.SAFE'
-        >>> get_ext(path)
+        >>> get_ext('S1A_IW_GRDH_1SDV_20260523T071052_20260523T071117_064641_082495_04CE.SAFE')
         '.SAFE'
 
-        >>> path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0' # Has to truly exist
-        >>> get_ext(path)
-        ''
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     folder = base / "HLS.L30.T42RVR.2022240T055634.v2.0"
+        ...     folder.mkdir()
+        ...     print(get_ext(folder))  # Existing folder: the trailing '.0' is not an extension
+        ...     print(get_ext(folder, curate_dir_extensions=False))
+        ...     print(get_ext(base / "HLS.L30.T42RVR.2022240T055634.v9.0"))  # If not existing...
+        ...
+        <BLANKLINE>
+        .0
+        .0
 
-        >>> path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0'
-        >>> get_ext(path, curate_dir_extensions=False)
-        '.0'
-
-        >>> path = 'D:/HLS.L30.T42RVR.2022240T055634.v2.0.B01.tif' # Has to truly exist
-        >>> get_ext(path)
+        >>> get_ext('HLS.L30.T42RVR.2022240T055634.v2.0.B01.tif')
         '.tif'
     """
     file_path = AnyPath(file_path)
@@ -499,23 +508,23 @@ def find_files(
         list | AnyPathType: Matching file(s)
 
     Example:
-        >>> root_path = 'D:/root'
-        >>> dir1_path = 'D:/root/dir1'
-        >>> dir2_path = 'D:/root/dir2'
-        >>>
-        >>> os.listdir(dir1_path)
-        ["haha.txt", "huhu.txt", "hoho.txt"]
-        >>> os.listdir(dir2_path)
-        ["huhu.txt", "hehe.txt"]
-        >>>
-        >>> find_files("huhu.txt", root_path)
-        ['D:/root/dir1/huhu.txt', 'D:/root/dir2/huhu.txt']
-        >>>
-        >>> find_files("huhu.txt", root_path, max_nof_files=1)
-        ['D:/root/dir1/huhu.txt']
-        >>>
-        >>> find_files("huhu.txt", root_path, max_nof_files=1, get_as_str=True)
-        'D:/root/dir1/huhu.txt'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     root_path = AnyPath(tmp)
+        ...     for sub in ("dir1", "dir2"):
+        ...         (root_path / sub).mkdir()
+        ...         _ = (root_path / sub / "huhu.txt").write_text("x")
+        ...     _ = (root_path / "dir1" / "haha.txt").write_text("x")
+        ...     names = sorted(p.name for p in find_files("huhu.txt", root_path))
+        ...
+        >>> names
+        ['huhu.txt', 'huhu.txt']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     root_path = AnyPath(tmp)
+        ...     (root_path / "dir1").mkdir()
+        ...     _ = (root_path / "dir1" / "huhu.txt").write_text("x")
+        ...     res = find_files("huhu.txt", root_path, max_nof_files=1, get_as_str=True)
+        ...     (isinstance(res, AnyPath), res.name)
+        (True, 'huhu.txt')
     """
     paths = []
 
@@ -583,24 +592,22 @@ def get_file_in_dir(
         list | AnyPathType: File
 
     Example:
-        >>> directory = 'D:/path/to/dir'
-        >>> os.listdir(directory)
-        ["haha.txt", "huhu1.txt", "huhu1.geojson", "hoho.txt"]
-        >>>
-        >>> get_file_in_dir(directory, "huhu")
-        'D:/path/to/dir/huhu1.geojson'
-        >>>
-        >>> get_file_in_dir(directory, "huhu", extension="txt")
-        'D:/path/to/dir/huhu1.txt'
-        >>>
-        >>> get_file_in_dir(directory, "huhu", get_list=True)
-        ['D:/path/to/dir/huhu1.txt', 'D:/path/to/dir/huhu1.geojson']
-        >>>
-        >>> get_file_in_dir(directory, "huhu", filename_only=True, get_list=True)
-        ['huhu1.txt', 'huhu1.geojson']
-        >>>
-        >>> get_file_in_dir(directory, "huhu", get_list=True, exact_name=True)
-        []
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     directory = AnyPath(tmp)
+        ...     for f in ("haha.txt", "huhu1.txt", "huhu1.geojson", "hoho.txt"):
+        ...         _ = (directory / f).write_text("x")
+        ...     print(get_file_in_dir(directory, "huhu", extension="txt").name)
+        ...     print([p.name for p in sorted(get_file_in_dir(directory, "huhu", get_list=True))])
+        ...     print([p.name for p in sorted(get_file_in_dir(directory, "huhu", filename_only=True, get_list=True))])
+        ...     try:
+        ...         get_file_in_dir(directory, "huhu", get_list=True, exact_name=True)
+        ...     except FileNotFoundError:
+        ...         print("raised")
+        ...
+        huhu1.txt
+        ['huhu1.geojson', 'huhu1.txt']
+        ['huhu1.geojson', 'huhu1.txt']
+        raised
     """
     directory = AnyPath(directory)
 
@@ -647,6 +654,11 @@ def is_writable(dir_path: AnyPathStrType) -> bool:
 
     Returns:
         bool: True if the directory is writable
+
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     is_writable(AnyPath(tmp))
+        True
     """
     try:
         # Try to write a temporary file in the given directory, if success, return true
@@ -676,6 +688,10 @@ def is_cloud_path(path: AnyPathStrType) -> bool:
 
     Returns:
         bool: True if the file is stored on the cloud.
+
+    Example:
+        >>> is_cloud_path("some/local/file.txt")
+        False
     """
     try:
         from cloudpathlib import CloudPath
@@ -694,6 +710,12 @@ def is_path(path: Any) -> bool:
 
     Returns:
         bool: True if the object is a path.
+
+    Example:
+        >>> is_path("some/local/file.txt")
+        True
+        >>> is_path(42)
+        False
     """
     from pathlib import Path
 

@@ -156,7 +156,8 @@ def make_iterable(
     Args:
         obj (Any): Object to check
         str_allowed (bool): If set, strings are considered as iterable. If not, they are not considered as iterable.
-        convert_none (bool): If True and :code:`obj` is :code:`None`, keep :code:`None` instead of wrapping it in a list
+        convert_none (bool): If True and :code:`obj` is :code:`None`, convert it to :code:`[None]`.
+            If False (default), :code:`None` is returned as is.
 
     Returns:
         list | None: Object as an iterable
@@ -177,13 +178,11 @@ def make_iterable(
         ['1, 2, 3']
         >>> make_iterable(1)
         [1]
-        >>> make_iterable(Path("path/to/file.tif"))
-        [PosixPath('path/to/file.tif')]
+        >>> [p == Path("path/to/file.tif") for p in make_iterable(Path("path/to/file.tif"))]
+        [True]
         >>> make_iterable(None)
-        [None]
         >>> make_iterable(None, convert_none=True)
         [None]
-
     """
     if obj is None and not convert_none:
         return None

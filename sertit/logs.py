@@ -34,6 +34,14 @@ def init_logger(*args, **kwargs) -> None:
     - if SERTIT_LOGGER_TYPE == "TERMINAL_ADVANCED", same as "TERMINAL_BASIC" but logs are also recorded in a file.
     - if SERTIT_LOGGER_TYPE == "ARCGIS", logs are output to the ArcGis console (and a temporary file).
 
+    Example:
+        >>> logger = logging.getLogger("logger_init_test")
+        >>> os.environ["SERTIT_LOGGER_TYPE"] = "TERMINAL_BASIC"
+        >>> init_logger(logger, logging.INFO)
+        >>> len(logger.handlers) >= 1
+        True
+        >>> del os.environ["SERTIT_LOGGER_TYPE"]
+        >>> shutdown_logger(logger)
     """
     logger_type = os.environ.get("SERTIT_LOGGER_TYPE")
     if logger_type is None or logger_type == "TERMINAL_BASIC":
@@ -67,9 +75,10 @@ def init_basic_logger(
 
     Example:
         >>> logger = logging.getLogger("logger_test")
-        >>> init_logger(logger, logging.INFO, '%(asctime)s - [%(levelname)s] - %(message)s')
-        >>> logger.info("MESSAGE")
-        2021-03-02 16:57:35 - [INFO] - MESSAGE
+        >>> init_basic_logger(logger, logging.INFO)
+        >>> logger.level
+        20
+        >>> shutdown_logger(logger)
     """
     logging.config.dictConfig(
         {
@@ -130,12 +139,11 @@ def create_logger(
 
     Example:
         >>> logger = logging.getLogger("logger_test")
-        >>> create_logger(logger, logging.DEBUG, logging.INFO, "path/to/log", "log.txt")
-        >>> logger.info("MESSAGE")
-        2021-03-02 16:57:35 - [INFO] - MESSAGE
-        >>>
-        >>> # "logger_test" will also log DEBUG messages
-        >>> # to the "path/to/log/log.txt" file with the same format
+        >>> shutdown_logger(logger)
+        >>> create_logger(logger, logging.DEBUG, logging.INFO)
+        >>> len(logger.handlers)
+        1
+        >>> shutdown_logger(logger)
     """
     if not isinstance(other_loggers_names, list):
         other_loggers_names = [other_loggers_names]
@@ -316,11 +324,12 @@ def deprecation_warning(msg: str) -> None:
         msg (str): Deprecation warning
 
     Example:
-        >>> def deprecated_fct():
-        ...     deprecation_warning("This function is deprecated. Use this other function instead.")
-        ...
-        >>> deprecated_fct()
-        DeprecationWarning: This function is deprecated. Use this other function instead.
+        >>> import warnings
+        >>> with warnings.catch_warnings(record=True) as w:
+        ...     warnings.simplefilter("always")
+        ...     deprecation_warning("This function is deprecated.")
+        >>> (len(w), str(w[0].message))
+        (1, 'This function is deprecated.')
 
     """
     from warnings import warn

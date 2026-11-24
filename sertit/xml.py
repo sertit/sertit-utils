@@ -50,6 +50,14 @@ def read(xml_path: AnyPathStrType) -> _Element:
 
     Returns:
         _Element: XML Root
+
+    Example:
+        >>> import tempfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     xml_path = AnyPath(tmpdir) / "test.xml"
+        ...     _ = xml_path.write_text("<root><A>1</A></root>")
+        ...     print(read(xml_path).find("A").text)
+        1
     """
     xml_path = AnyPath(xml_path)
     try:
@@ -94,6 +102,16 @@ def read_archive(
 
     Returns:
         _Element: XML Root
+
+    Example:
+        >>> import tempfile
+        >>> import zipfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     archive = AnyPath(tmpdir) / "test.zip"
+        ...     with zipfile.ZipFile(archive, "w") as z:
+        ...         _ = z.writestr("test.xml", "<root><A>1</A></root>")
+        ...     print(read_archive(archive, regex=".*test.xml").find("A").text)
+        1
     """
 
     try:
@@ -116,6 +134,15 @@ def write(xml: _Element, path: str) -> None:
     Args:
         xml (_Element): XML root
         path (str): Path where to write the XML file
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> import tempfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     out = AnyPath(tmpdir) / "out.xml"
+        ...     write(root, out)
+        ...     print(out.read_text().splitlines()[-1])
+        </root>
     """
     ElementTree(xml).write(str(path), pretty_print=True)
 
@@ -128,6 +155,12 @@ def add(el: _Element, field: str, value: Any) -> None:
         el (_Element): Element to complete
         field (str): New field
         value: Value to set
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> add(root, "B", 2)
+        >>> root.find("B").text
+        '2'
     """
     el.append(E(field, str(value)))
 
@@ -139,6 +172,12 @@ def remove(xml: _Element, field: str) -> None:
     Args:
         xml (_Element): Root XML
         field (str): Field to remove
+
+    Example:
+        >>> root = fromstring("<root><A>1</A><B>2</B></root>")
+        >>> remove(root, "B")
+        >>> [el.tag for el in root]
+        ['A']
     """
     [el.getparent().remove(el) for el in xml.iterfind(f".//{field}")]
 
@@ -152,6 +191,12 @@ def update_attrib(xml: _Element, field: str, attribute: str, value: Any) -> None
         field (str): Field to update
         attribute (str): Attribute to update
         value (Any): Value to set
+
+    Example:
+        >>> root = fromstring('<root><A attr="1"/></root>')
+        >>> update_attrib(root, "A", "attr", 2)
+        >>> root.find("A").get("attr")
+        '2'
     """
     [el.attrib.update({attribute: str(value)}) for el in xml.iterfind(f".//{field}")]
 
@@ -164,6 +209,12 @@ def update_txt(xml: _Element, field: str, value: Any) -> None:
         xml (_Element): Root XML
         field (str): Field to update
         value (Any): Value to set
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> update_txt(root, "A", 2)
+        >>> root.find("A").text
+        '2'
     """
     try:
         xml.find(f".//{field}").text = str(value)
@@ -180,6 +231,12 @@ def update_txt_fct(xml: _Element, field: str, fct: Callable) -> None:
         xml (_Element): Root XML
         field (str): Field to update
         fct (Callable): Function to apply
+
+    Example:
+        >>> root = fromstring("<root><A>hello</A></root>")
+        >>> update_txt_fct(root, "A", str.upper)
+        >>> root.find("A").text
+        'HELLO'
     """
     try:
         elem = xml.find(f".//{field}")
@@ -202,6 +259,13 @@ def convert_to_xml(src_ds: Any, attributes: list) -> _Element:
     Returns:
         _Element: Wanted XML
 
+    Example:
+        >>> class MyDS:
+        ...     name = "my_ds"
+        ...     date = datetime(2020, 5, 5)
+        >>> xml_root = convert_to_xml(MyDS(), ["name", "date"])
+        >>> [(el.tag, el.text) for el in xml_root]
+        [('name', 'my_ds'), ('date', '2020-05-05T00:00:00')]
     """
     # Create XML attributes
     global_attr = []
@@ -245,6 +309,10 @@ def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
     Returns:
         _Element: Wanted XML
 
+    Example:
+        >>> xml_root = dict_to_xml({"A": "T", "date": datetime(2020, 5, 5)})
+        >>> [(el.tag, el.text) for el in xml_root]
+        [('A', 'T'), ('date', '2020-05-05T00:00:00')]
     """
     # Create XML attributes
     global_attr = []
@@ -287,6 +355,13 @@ def df_to_xml(src_ds: Any) -> _Element:
 
     Returns:
         _Element: Converted XML
+
+    Example:
+        >>> class FakeDF:
+        ...     def to_xml(self, index=False):
+        ...         return "<A>1</A>"
+        >>> df_to_xml(FakeDF()).tag
+        'A'
     """
     return fromstring(bytes(src_ds.to_xml(index=False), UTF_8))
 
@@ -301,6 +376,10 @@ def to_string(xml: _Element) -> str:
     Returns:
         str: XML as a string
 
+    Example:
+        >>> s = to_string(fromstring("<root><A>1</A></root>"))
+        >>> s.startswith("<?xml version='1.0'")
+        True
     """
     return tostring(
         xml, pretty_print=True, xml_declaration=True, encoding=UTF_8

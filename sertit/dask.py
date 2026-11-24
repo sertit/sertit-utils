@@ -44,7 +44,13 @@ Available keywords (case agnostic):
 
 
 def is_dask_installed() -> bool:
-    """Is dask (with dask.distributed) installed?"""
+    """
+    Is dask (with dask.distributed) installed?
+
+    Example:
+        >>> is_dask_installed()
+        True
+    """
     try:
         from dask import optimize  # noqa: F401
         from dask.distributed import get_client  # noqa: F401
@@ -61,6 +67,11 @@ def get_client():
     Returns:
         dask.distributed.Client | None: The default client, or None if dask is not installed
             or no client exists
+
+    Example:
+        >>> client = get_client()
+        >>> client is None or hasattr(client, "submit")
+        True
     """
     client = None
     if is_dask_installed():
@@ -101,6 +112,11 @@ def get_or_create_dask_client(
 
     Returns:
         dask.distributed.Client: The client (to be used in a :code:`with` block)
+
+    Example:
+        >>> with get_or_create_dask_client() as client:
+        ...     client is not None
+        True
     """
     client = None
     try:
@@ -175,6 +191,11 @@ def get_dask_lock(name):
 
     Returns:
         dask.distributed.Lock | None: The lock, or None if dask is not installed or no client exists
+
+    Example:
+        >>> lock = get_dask_lock("my_lock")
+        >>> lock is None or "Lock" in type(lock).__name__
+        True
     """
     lock = None
     if is_dask_installed():
@@ -199,6 +220,15 @@ def is_chunked(array: AnyXrDataStructure) -> bool:
         array (AnyXrDataStructure): Array to check
 
     Returns: True if array is still chunked
+
+    Example:
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> da = xr.DataArray(np.arange(4.0).reshape(2, 2)).chunk(2)
+        >>> is_chunked(da)
+        True
+        >>> is_chunked(da.compute())
+        False
     """
     try:
         if isinstance(array, xr.DataArray):
@@ -219,6 +249,15 @@ def is_computed(array: AnyXrDataStructure) -> bool:
         array (AnyXrDataStructure): Array to check
 
     Returns: True if the array is computed
+
+    Example:
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> da = xr.DataArray(np.arange(4.0).reshape(2, 2)).chunk(2)
+        >>> is_computed(da)
+        False
+        >>> is_computed(da.compute())
+        True
     """
     return not is_chunked(array)
 
@@ -230,6 +269,12 @@ def get_default_chunks():
     - check if dask is available
     - check :code:`SERTIT_DEFAULT_CHUNKS` env variable
     - defaults on DEFAULT_CHUNKS
+
+    Example:
+        >>> import os
+        >>> os.environ.pop(SERTIT_DEFAULT_CHUNKS, None)
+        >>> get_default_chunks()
+        'auto'
     """
     chunks = None
     if is_dask_installed():
@@ -350,6 +395,11 @@ def raise_if_dask_computes(
 
     Returns:
         dask.config.Context: The dask config context with the counting scheduler set
+
+    Example:
+        >>> with raise_if_dask_computes():
+        ...     print("no compute here")
+        no compute here
     """
     # return a dummy context manager so that this can be used for non-dask objects
     if not is_dask_installed():  # pragma: no cover
@@ -386,6 +436,13 @@ def guard_compute(
     Args:
         max_computes (int): Maximum number of computes allowed before an error is raised.
         nof_computes (int): Exact number of computes expected, checked once the function returns.
+
+    Example:
+        >>> @guard_compute()
+        ... def my_fct():
+        ...     return 42
+        >>> my_fct()
+        42
     """
 
     def guard_compute_decorator(function):

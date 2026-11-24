@@ -63,10 +63,13 @@ def extract_file(
         AnyPathType: Extracted directory path
 
     Example:
-        >>> file_path = 'D:/path/to/zip.zip'
-        >>> output = 'D:/path/to/output'
-        >>> extract_file(file_path, output, overwrite=True)
-        'D:/path/to/output/zip'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     file_path = base / "zip.zip"
+        ...     with zipfile.ZipFile(file_path, "w") as z:
+        ...         z.writestr("content.txt", "hello")
+        ...     extract_file(file_path, base / "output", overwrite=True).name
+        'zip'
     """
     # Convert to path
     file_path = AnyPath(file_path)
@@ -136,10 +139,15 @@ def extract_files(
         list: Extracted directories (even pre-existing ones)
 
     Example:
-        >>> archives = ['D:/path/to/zip1.zip', 'D:/path/to/zip2.zip']
-        >>> output = 'D:/path/to/output'
-        >>> extract_files(archives, output, overwrite=True)
-        ['D:/path/to/output/zip1', 'D:/path/to/output/zip2']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     archives = []
+        ...     for n in ("zip1", "zip2"):
+        ...         with zipfile.ZipFile(base / f"{n}.zip", "w") as z:
+        ...             z.writestr(f"{n}.txt", "x")
+        ...         archives.append(str(base / f"{n}.zip"))
+        ...     [p.name for p in extract_files(archives, base / "output", overwrite=True)]
+        ['zip1', 'zip2']
     """
     LOGGER.info(f"Extracting products in {output}")
     progress_bar = tqdm(archives)
@@ -166,6 +174,15 @@ def read_archived_file(
 
     Returns:
          bytes: Archived file in bytes
+
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     arch = base / "arch.zip"
+        ...     with zipfile.ZipFile(arch, "w") as z:
+        ...         z.writestr("data.txt", "abc123")
+        ...     read_archived_file(arch, ".*data.txt").decode()
+        'abc123'
     """
     archive_path = AnyPath(archive_path)
 
@@ -227,10 +244,13 @@ def read_archived_xml(
          etree._Element: XML file
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> xml_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> read_archived_xml(arch_path, xml_regex)
-        <Element LANDSAT_METADATA_FILE at 0x1c90007f8c8>
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     arch = base / "arch.zip"
+        ...     with zipfile.ZipFile(arch, "w") as z:
+        ...         z.writestr("meta.xml", "<root><A>1</A></root>")
+        ...     read_archived_xml(arch, ".*meta.xml").tag
+        'root'
     """
     xml_bytes = read_archived_file(archive_path, regex=regex, file_list=file_list)
 
@@ -254,10 +274,13 @@ def read_archived_html(
          html.HtmlElement: HTML file
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> html_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> read_archived_html(arch_path, html_regex)
-        <Element html at 0x1c90007f8c8>
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     arch = base / "arch.zip"
+        ...     with zipfile.ZipFile(arch, "w") as z:
+        ...         z.writestr("page.html", "<html><body>hi</body></html>")
+        ...     read_archived_html(arch, ".*page.html").tag
+        'html'
     """
     html_bytes = read_archived_file(archive_path, regex, file_list=file_list)
 
@@ -282,10 +305,15 @@ def archive(
         AnyPathType: Archive file path
 
     Example:
-        >>> folder_path = 'D:/path/to/folder_to_archive'
-        >>> archive_path = 'D:/path/to/output/folder_to_archive'
-        >>> archive(folder_path, archive_path, fmt="gztar")
-        'D:/path/to/output/folder_to_archive.tar.gz'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     folder_path = base / "folder_to_archive"
+        ...     folder_path.mkdir()
+        ...     _ = (folder_path / "f.txt").write_text("x")
+        ...     res = archive(folder_path, base / "out" / "folder_to_archive", fmt="gztar")
+        ...
+        >>> res.name
+        'folder_to_archive.tar.gz'
     """
     archive_path = AnyPath(archive_path)
     folder_path = AnyPath(folder_path)
@@ -327,10 +355,18 @@ def add_to_zip(
         AnyPathType: Updated zip_path
 
     Example:
-        >>> zip_path = 'D:/path/to/zip.zip'
-        >>> dirs_to_add = ['D:/path/to/dir1', 'D:/path/to/dir2']
-        >>> add_to_zip(zip_path, dirs_to_add)
-        'D:/path/to/zip.zip'  # the zip now contains dir1 and dir2
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     zip_path = base / "zip.zip"
+        ...     with zipfile.ZipFile(zip_path, "w") as z:
+        ...         _ = z.writestr("original.txt", "o")
+        ...     dir1 = base / "dir1"
+        ...     dir1.mkdir()
+        ...     _ = (dir1 / "a.txt").write_text("a")
+        ...     res = add_to_zip(zip_path, [dir1])
+        ...
+        >>> res.name  # the zip now contains dir1
+        'zip.zip'
     """
     zip_path = AnyPath(zip_path)
 
@@ -395,8 +431,12 @@ def remove(path: AnyPathStrType) -> None:
         path (AnyPathStrType): Path to be removed
 
     Example:
-        >>> path_to_remove = 'D:/path/to/remove'  # Could also be a file
-        >>> remove(path_to_remove)
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     path_to_remove = AnyPath(tmp) / "to_remove.txt"
+        ...     _ = path_to_remove.write_text("x")
+        ...     remove(path_to_remove)
+        ...     path_to_remove.exists()
+        False
     """
     path = AnyPath(path)
     if not path.exists():
@@ -429,23 +469,30 @@ def remove_by_pattern(
         extension (str): Extension wanted, optional. With or without point. (yaml or .yaml accepted)
 
     Example:
-        >>> directory = 'D:/path/to/folder'
-        >>> os.listdir(directory)
-        ["huhu.exe", "blabla.geojson", "haha.txt", "blabla"]
-        >>>
-        >>> remove_by_pattern(directory, "blabla*")
-        >>> os.listdir(directory)
-        ["huhu.exe", "haha.txt"]  # Removes also directories
-        >>>
-        >>> remove_by_pattern(directory, "*", extension="txt")
-        >>> os.listdir(directory)
-        ["huhu.exe"]
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     directory = AnyPath(tmp)
+        ...     for f in ("huhu.exe", "blabla.geojson", "haha.txt"):
+        ...         _ = (directory / f).write_text("x")
+        ...     remove_by_pattern(directory, "blabla*")  # Removes also directories
+        ...     names = sorted(p.name for p in directory.iterdir())
+        ...
+        >>> names
+        ['haha.txt', 'huhu.exe']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     directory = AnyPath(tmp)
+        ...     for f in ("huhu.exe", "haha.txt"):
+        ...         _ = (directory / f).write_text("x")
+        ...     remove_by_pattern(directory, "*", extension="txt")
+        ...     names = sorted(p.name for p in directory.iterdir())
+        ...
+        >>> names
+        ['huhu.exe']
     """
     directory = AnyPath(directory)
     if extension and not extension.startswith("."):
         extension = "." + extension
 
-    file_list = directory.glob(name_with_wildcard + extension)
+    file_list = directory.glob(name_with_wildcard + (extension or ""))
     for file in file_list:
         remove(file)
 
@@ -463,16 +510,25 @@ def copy(src: AnyPathStrType, dst: AnyPathStrType) -> AnyPathType:
 
     Example:
         >>> # Copy a directory
-        >>> src = 'D:/path/to/copy'
-        >>> dst = 'D:/path/to/output'
-        >>> copy(src, dst)
-        'D:/path/to/output/copy'
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     src = base / "copy"
+        ...     src.mkdir()
+        ...     _ = (src / "f.txt").write_text("x")
+        ...     res = copy(src, base / "output" / "copy")
+        ...
+        >>> res.name
+        'copy'
 
         >>> # Copy a file
-        >>> src = 'D:/path/to/copy.txt'
-        >>> dst = 'D:/path/to/output/huhu.txt'
-        >>> copy(src, dst)
-        'D:/path/to/output/huhu.txt'  # with the content of copy.txt
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     _ = (src := base / "copy.txt").write_text("content")
+        ...     dst = base / "output"
+        ...     dst.mkdir()
+        ...     res = copy(src, dst / "huhu.txt")
+        ...     (res.name, res.read_text())  # with the content of copy.txt
+        ('huhu.txt', 'content')
     """
     src = AnyPath(src)
 
@@ -569,9 +625,11 @@ def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict:
         dict: JSON data
 
     Example:
-        >>> json_path = 'D:/path/to/json.json'
-        >>> read_json(json_path, print_file=False)
-        {"A": 1, "B": 2}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     json_path = AnyPath(tmp) / "json.json"
+        ...     _ = json_path.write_text('{"A": 1, "B": 2}')
+        ...     read_json(json_path, print_file=False)
+        {'A': 1, 'B': 2}
     """
 
     with open(json_file) as file:
@@ -598,9 +656,14 @@ def save_json(json_dict: dict, output_json: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_json = 'D:/path/to/json.json'
-        >>> json_dict = {"A": np.int64(1), "B": datetime.today(), "C": SomeEnum.some_name}
-        >>> save_json(json_dict, output_json)
+        >>> class SomeEnum(Enum):
+        ...     SOME_NAME = "some_name"
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_json = AnyPath(tmp) / "json.json"
+        ...     json_dict = {"A": np.int64(1), "C": SomeEnum.SOME_NAME}
+        ...     save_json(json_dict, output_json)
+        ...     read_json(output_json, print_file=False)
+        {'A': 1, 'C': 'some_name'}
     """
     kwargs["indent"] = kwargs.get("indent", 3)
     kwargs["cls"] = kwargs.get("cls", CustomJsonEncoder)
@@ -649,9 +712,11 @@ def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict:
         dict: YAML data
 
     Example:
-        >>> yaml_path = 'D:/path/to/yaml.yaml'
-        >>> read_yaml(yaml_path, print_file=False)
-        {"A": 1, "B": 2}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     yaml_path = AnyPath(tmp) / "yaml.yaml"
+        ...     _ = yaml_path.write_text("A: 1\\nB: 2\\n")
+        ...     read_yaml(yaml_path, print_file=False)
+        {'A': 1, 'B': 2}
     """
     with open(yaml_file) as f:
         data = yaml.safe_load(f)
@@ -674,9 +739,14 @@ def save_yaml(yaml_dict: dict, output_yaml: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_yaml = 'D:/path/to/yaml.yaml'
-        >>> yaml_dict = {"A": np.int64(1), "B": datetime.today(), "C": SomeEnum.some_name}
-        >>> save_yaml(yaml_dict, output_yaml)
+        >>> class SomeEnum(Enum):
+        ...     SOME_NAME = "some_name"
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_yaml = AnyPath(tmp) / "yaml.yaml"
+        ...     yaml_dict = {"A": np.int64(1), "C": SomeEnum.SOME_NAME}
+        ...     save_yaml(yaml_dict, output_yaml)
+        ...     read_yaml(output_yaml, print_file=False)
+        {'A': 1, 'C': 'some_name'}
     """
     kwargs["indent"] = kwargs.get("indent", 2)
     kwargs["Dumper"] = kwargs.get("Dumper", CustomYamlDumper)
@@ -698,11 +768,9 @@ def save_obj(obj: Any, path: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_pkl = 'D:/path/to/pickle.pkl'
-        >>> pkl_dict = {"A": np.ones([3, 3]),
-                        "B": datetime.today(),
-                        "C": SomeEnum.some_name}
-        >>> save_obj(pkl_dict, output_pkl)
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_pkl = AnyPath(tmp) / "obj.pkl"
+        ...     save_obj({"A": [1, 2, 3], "B": datetime(2020, 1, 1)}, output_pkl)
     """
     with open(path, "wb+") as file:
         # Options dill.dump doesn't accept are handled by 'strip_kwargs'
@@ -720,9 +788,11 @@ def load_obj(path: AnyPathStrType) -> Any:
         object (Any): Pickled object
 
     Example:
-        >>> output_pkl = 'D:/path/to/pickle.pkl'
-        >>> load_obj(output_pkl)
-        {"A": np.ones([3, 3]), "B": datetime.today(), "C": SomeEnum.some_name}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_pkl = AnyPath(tmp) / "obj.pkl"
+        ...     save_obj({"A": [1, 2, 3]}, output_pkl)
+        ...     load_obj(output_pkl)
+        {'A': [1, 2, 3]}
 
     """
     with open(path, "rb") as file:

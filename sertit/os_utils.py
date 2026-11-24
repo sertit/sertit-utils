@@ -41,6 +41,10 @@ def _compare_str_containing_version(str1: str, str2: str) -> int:
             0 if v1 == v2
             1 if v1 > v2
 
+    Example:
+        >>> _compare_str_containing_version("qgis 3.34.5", "qgis 3.35.6")
+        -1
+
     """
     from semver import Version
 
@@ -66,6 +70,10 @@ def qgis_bin() -> Path | None:
     Returns:
         Path | None: None if the QGIS bin directory is not found,
             or the path to the QGIS bin directory otherwise.
+
+    Example:
+        >>> isinstance(qgis_bin(), (Path, type(None)))
+        True
     """
     # Find QGis in ProgramFiles
     qgis_dirs = []
@@ -102,6 +110,10 @@ def gdalbuildvrt_exe() -> str:
 
     Returns:
         str: The gdalbuildvrt executable
+
+    Example:
+        >>> isinstance(gdalbuildvrt_exe(), str)
+        True
 
     """
     qgis = qgis_bin()

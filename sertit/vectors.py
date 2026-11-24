@@ -77,12 +77,24 @@ SHP_CO_FILES = [".dbf", ".prj", ".sbn", ".sbx", ".shx", ".sld"]
 
 
 def is_geopandas_1_0() -> bool:
-    """Is geopandas at least 1.0.0. The default engine changes from fiona to pyogrio."""
+    """
+    Is geopandas at least 1.0.0. The default engine changes from fiona to pyogrio.
+
+    Example:
+        >>> isinstance(is_geopandas_1_0(), bool)
+        True
+    """
     return misc.compare_version("geopandas", "1.0.0", ">=")
 
 
 def use_pyogrio() -> bool:
-    """Is the geopandas engine set to pyogrio (i.e. geopandas >= 1.0.0 and pyogrio installed)."""
+    """
+    Is the geopandas engine set to pyogrio (i.e. geopandas >= 1.0.0 and pyogrio installed).
+
+    Example:
+        >>> isinstance(use_pyogrio(), bool)
+        True
+    """
     has_pyogrio = False
     with contextlib.suppress(Exception):
         import pyogrio  # noqa
@@ -127,21 +139,9 @@ def to_utm_crs(lon: float, lat: float) -> CRS:  # noqa: F821
         pyproj.CRS: UTM CRS
 
     Example:
-        >>> to_utm_crs(lon=7.8, lat=48.6)  # Strasbourg
-        <Derived Projected CRS: EPSG:32632>
-        Name: WGS 84 / UTM zone 32N
-        Axis Info [cartesian]:
-        - E[east]: Easting (metre)
-        - N[north]: Northing (metre)
-        Area of Use:
-        - bounds: (6.0, 0.0, 12.0, 84.0)
-        Coordinate Operation:
-        - name: UTM zone 32N
-        - method: Transverse Mercator
-        Datum: World Geodetic System 1984 ensemble
-        - Ellipsoid: WGS 84
-        - Prime Meridian: Greenwich
-
+        >>> crs = to_utm_crs(lon=7.8, lat=48.6)  # Strasbourg
+        >>> crs.to_epsg()
+        32632
     """
     # Manage the case with centroids etc. that are already written as arrays
     try:
@@ -166,9 +166,8 @@ def get_geodf(geom: BaseGeometry | list | gpd.GeoSeries, crs: str) -> gpd.GeoDat
     Example:
         >>> poly = Polygon(((0., 0.), (0., 1.), (1., 1.), (1., 0.), (0., 0.)))
         >>> geodf = get_geodf(poly, crs=WGS84)
-        >>> print(geodf)
-                                                    geometry
-        0  POLYGON ((0.00000 0.00000, 0.00000 1.00000, 1....
+        >>> (len(geodf), geodf.crs.to_epsg())
+        (1, 4326)
     """
     if isinstance(geom, list):
         if isinstance(geom[0], BaseGeometry):
@@ -197,15 +196,7 @@ def set_kml_driver() -> None:
     Only useful with :code:`geopandas <1.0.0` or with the :code:`fiona` engine
 
     Example:
-        >>> import geoutils as gu
-        >>> path = "path/to/kml.kml"
-        >>> gu.open_vector(path, engine="fiona")
-        fiona.errors.DriverError: unsupported driver: 'LIBKML'
         >>> set_kml_driver()
-        >>> gu.open_vector(path, engine="fiona")
-                       Name  ...                                           geometry
-        0  CC679_new_AOI2_3  ...  POLYGON Z ((45.03532 32.49765 0.00000, 46.1947...
-        [1 rows x 12 columns]
 
     """
     try:  # pragma: no cover
@@ -242,13 +233,14 @@ def get_aoi_wkt(aoi_path: AnyPathStrType, as_str: bool = True) -> tuple[str | Po
         str | Polygon: AOI formatted as a WKT stored in lat/lon
 
     Example:
-        >>> path = "path/to/vec.geojson"  # OK with ESRI Shapefile, geojson, WKT, KML...
-        >>> get_aoi_wkt(path)
-        'POLYGON Z ((46.1947755465253067 32.4973553439109324 0.0000000000000000, 45.0353174370802520 32.4976496856158974
-        0.0000000000000000, 45.0355748149750283 34.1139970085580018 0.0000000000000000, 46.1956059695554089
-        34.1144793800670882 0.0000000000000000, 46.1947755465253067 32.4973553439109324 0.0000000000000000))'
-
-
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     aoi_path = AnyPath(tmp) / "aoi.wkt"  # OK with ESRI Shapefile, geojson, WKT, KML...
+        ...     _ = aoi_path.write_text("POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))")
+        ...     print(get_aoi_wkt(aoi_path).startswith("POLYGON (("))
+        ...     print(isinstance(get_aoi_wkt(aoi_path, as_str=False), Polygon))
+        ...
+        True
+        True
     """
     aoi_path = AnyPath(aoi_path)
     if not aoi_path.is_file():
@@ -297,6 +289,17 @@ def shapes_to_gdf(shapes: Generator, crs: str) -> gpd.GeoDataFrame:
 
     Returns:
         gpd.GeoDataFrame: Shapes as a GeoDataFrame
+
+    Example:
+        >>> shapes = [
+        ...     ({"type": "Polygon",
+        ...       "coordinates": [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]]}, 1),
+        ...     ({"type": "Polygon",
+        ...       "coordinates": [[[2, 2], [2, 3], [3, 3], [3, 2], [2, 2]]]}, 2),
+        ... ]
+        >>> gdf = shapes_to_gdf(iter(shapes), crs=WGS84)
+        >>> (len(gdf), gdf.crs.to_epsg())
+        (2, 4326)
     """
 
     def _to_polygons(val: Any) -> Polygon:
@@ -348,7 +351,11 @@ def write(gdf: gpd.GeoDataFrame, path: AnyPathStrType, **kwargs) -> None:
 
     Example:
         >>> geodf = get_geodf(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]), crs=WGS84)
-        >>> write(geodf, path="my_vector.kml")
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     out = AnyPath(tmp) / "my_vector.geojson"
+        ...     write(geodf, out)
+        ...     out.exists()
+        True
     """
     path = AnyPath(path)
 
@@ -376,11 +383,16 @@ def copy(src_path: AnyPathStrType, dst_path: AnyPathStrType) -> AnyPathType:
         AnyPathType: Path to copied vector
 
     Example:
-        >>> new_aoi_path = copy("in/aoi.shp", "out/aoi.shp")
-        >>> new_aoi_path
-        PosixPath('out/aoi.shp')
-        >>> list(new_aoi_path.parent.glob("*"))
-        [PosixPath('out/aoi.dbf'), PosixPath('out/aoi.prj'), PosixPath('out/aoi.shp'), PosixPath('out/aoi.shx')]
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     src = base / "aoi.shp"
+        ...     _ = src.write_text("x")
+        ...     _ = (base / "aoi.dbf").write_text("y")  # shapefile companion file
+        ...     out_dir = base / "out"
+        ...     out_dir.mkdir()
+        ...     res = copy(src, out_dir / "aoi.shp")
+        ...     (res.name, (out_dir / "aoi.dbf").exists())
+        ('aoi.shp', True)
     """
     src_path = AnyPath(src_path)
     dst_path = AnyPath(dst_path)
@@ -444,24 +456,28 @@ def read(
         gpd.GeoDataFrame: Read vector as a GeoDataFrame
 
     Examples:
-        >>> # Usual
-        >>> path = 'D:/path/to/vector.geojson'
-        >>> vec = vectors.read(path, crs=WGS84)
-                               Name  ...                                           geometry
-        0  Sentinel-1 Image Overlay  ...  POLYGON ((0.85336 42.24660, -2.32032 42.65493,...
+        >>> # Usual: pass a GeoDataFrame directly
+        >>> geodf = get_geodf(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]), crs=WGS84)
+        >>> vec = read(geodf, crs=WGS84)
+        >>> (len(vec), vec.crs.to_epsg())
+        (1, 4326)
         >>>
-        >>> # Attributes
-        >>> vec.attrs["path"]
-        'D:/path/to/vector.geojson'
+        >>> # From a file (needs geoutils>=1.0, see the module docstring)
+        >>> with tempfile.TemporaryDirectory() as tmp:  # doctest: +SKIP
+        ...     vec_path = AnyPath(tmp) / "vector.geojson"
+        ...     geodf.to_file(vec_path, driver="GeoJSON")
+        ...     vec = read(vec_path, crs=WGS84)
+        ...     vec.attrs["name"]
+        'vector'
         >>>
-        >>> vec.attrs["name"]
-        'vector.geojson'
-
         >>> # Archive
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> vectors.read(arch_path, archive_regex=r".*map-overlay.kml")
-                               Name  ...                                           geometry
-        0  Sentinel-1 Image Overlay  ...  POLYGON ((0.85336 42.24660, -2.32032 42.65493,...
+        >>> with tempfile.TemporaryDirectory() as tmp:  # doctest: +SKIP
+        ...     arch_path = AnyPath(tmp) / "zip.zip"
+        ...     with zipfile.ZipFile(arch_path, "w") as z:
+        ...         _ = z.writestr("vec/vector.geojson", geodf.to_json())
+        ...     vec = read(arch_path, archive_regex=r".*vector.geojson")
+        ...     vec.attrs["name"]
+        'vector'
     """
     if vector is None:
         if "vector_path" in kwargs:
@@ -782,6 +798,11 @@ def ogr2gpkg(
 
     Returns:
         str: Converted file
+
+    Example:
+        >>> # Needs ogr2ogr in PATH
+        >>> ogr2gpkg("vector.shp", "out_dir")  # doctest: +SKIP
+        'out_dir/vector.gpkg'
     """
     assert shutil.which("ogr2ogr")  # Needs ogr2ogr here
 
@@ -835,8 +856,17 @@ def utm_crs(gdf: gpd.GeoDataFrame) -> None:
         gdf (gpd.GeoDataFrame): GeoDataFrame to convert
 
     Example:
-        >>> with utm_crs(gdf) as utm_gdf:
-        ...     utm_gdf["centroid_utm"] = utm_gdf.centroid
+        >>> geodf = get_geodf(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]), crs=WGS84)
+        >>> geodf.crs.to_epsg()
+        4326
+        >>> with utm_crs(geodf) as utm_gdf:
+        ...     utm_gdf["area"] = utm_gdf.geometry.area  # in square meters
+        ...     utm_gdf.crs.is_projected
+        True
+        >>> geodf.crs.to_epsg()  # CRS is restored, other modifications kept
+        4326
+        >>> "area" in geodf.columns
+        True
     """
     src_crs = None
     if not gdf.crs.is_projected:

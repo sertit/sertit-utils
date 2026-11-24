@@ -138,7 +138,7 @@ def str_to_list(
 
     Example:
         >>> str_to_list("A, B; C D")
-        ["A", "B", "C", "D"]
+        ['A', 'B', 'C', 'D']
     """
     if isinstance(list_str, str):
         # Concatenate separators
@@ -192,15 +192,15 @@ def str_to_date(date_str: str | datetime, date_format: str = DATE_FORMAT) -> dat
     Example:
         # Default date format (isoformat)
         >>> str_to_date("2020-05-05T08:05:15")
-        datetime(2020, 5, 5, 8, 5, 15)
+        datetime.datetime(2020, 5, 5, 8, 5, 15)
 
         # This usual JSON format is also accepted
         >>> str_to_date("2019-08-06")
-        datetime(2019, 8, 6)
+        datetime.datetime(2019, 8, 6, 0, 0)
 
         # User date's format
         >>> str_to_date("20200909105055", date_format="%Y%m%d%H%M%S")
-        datetime(2020, 9, 9, 10, 50, 55)
+        datetime.datetime(2020, 9, 9, 10, 50, 55)
     """
     if isinstance(date_str, datetime):
         dtm = date_str
@@ -257,11 +257,8 @@ def str_to_list_of_dates(
         list: A list containing datetime objects
 
     Example:
-        >>> # Default date format (isoformat)
-        >>> str_to_list_of_dates("20200909105055, 2019-08-06;19560702121212\t2020-08-09",
-        ...                     date_format="%Y%m%d%H%M%S",
-        ...                     additional_separator="\t")
-        [datetime(2020, 9, 9, 10, 50, 55), datetime(2019, 8, 6), datetime(1956, 7, 2, 12, 12, 12), datetime(2020, 8, 9)]
+        >>> str_to_list_of_dates("2019-08-06, 20200909105055", date_format="%Y%m%d%H%M%S")
+        [datetime.datetime(2019, 8, 6, 0, 0), datetime.datetime(2020, 9, 9, 10, 50, 55)]
     """
     # Split string to get a list of strings
     list_of_dates_str = str_to_list(date_str, additional_separator)
@@ -312,7 +309,7 @@ def snake_to_camel_case(snake_str: str) -> str:
 
     Example:
         >>> snake_to_camel_case("snake_case")
-        "SnakeCase"
+        'SnakeCase'
     """
     return "".join(w.capitalize() for w in snake_str.split("_"))
 
@@ -329,7 +326,7 @@ def camel_to_snake_case(snake_str: str) -> str:
 
     Example:
         >>> camel_to_snake_case("CamelCase")
-        "camel_case"
+        'camel_case'
     """
     return "".join(["_" + c.lower() if c.isupper() else c for c in snake_str]).lstrip(
         "_"
@@ -346,6 +343,13 @@ def is_uuid(uuid_string, version=4) -> bool:
 
     Returns:
         bool: Valid UUID or not
+
+    Example:
+        >>> is_uuid("5f7b5c4a-1234-4abc-9def-1234567890ab")
+        True
+
+        >>> is_uuid("5f7b5c4a-1234-4abc-9def-1234567890ab", version=1)
+        False
     """
     if not 1 <= version <= 5:
         raise ValueError(

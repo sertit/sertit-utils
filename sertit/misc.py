@@ -42,8 +42,7 @@ class ListEnum(Enum):
     List Enum (enum with function listing names and values)
 
     Example:
-        >>> @unique
-        ... class TsxPolarization(ListEnum):
+        >>> class TsxPolarization(ListEnum):
         ...     SINGLE = "S"  # Single
         ...     DUAL = "D"  # Dual
         ...     QUAD = "Q"  # Quad
@@ -56,8 +55,12 @@ class ListEnum(Enum):
         Get the value list of this enum
 
         Example:
-            >>> TsxPolarization.list_values()
-            ["S", "D", "Q", "T"]
+            >>> class Pol(ListEnum):
+            ...     SINGLE = "S"  # Single
+            ...     DUAL = "D"  # Dual
+            ...     QUAD = "Q"  # Quad
+            >>> Pol.list_values()
+            ['S', 'D', 'Q']
 
         """
         return list(map(lambda c: c.value, cls))
@@ -68,8 +71,12 @@ class ListEnum(Enum):
         Get the name list of this enum.
 
         Example:
-            >>> TsxPolarization.list_names()
-            ["SINGLE", "DUAL", "QUAD", "TWIN"]
+            >>> class Pol(ListEnum):
+            ...     SINGLE = "S"  # Single
+            ...     DUAL = "D"  # Dual
+            ...     QUAD = "Q"  # Quad
+            >>> Pol.list_names()
+            ['SINGLE', 'DUAL', 'QUAD']
         """
         return list(map(lambda c: c.name, cls))
 
@@ -85,8 +92,12 @@ class ListEnum(Enum):
             ListEnum: Enum with value
 
         Example:
-            >>> TsxPolarization.from_value("Q")
-            <TsxPolarization.QUAD: 'Q'>
+            >>> class Pol(ListEnum):
+            ...     SINGLE = "S"  # Single
+            ...     DUAL = "D"  # Dual
+            ...     QUAD = "Q"  # Quad
+            >>> Pol.from_value("Q")
+            <Pol.QUAD: 'Q'>
         """
         if isinstance(val, cls):
             val = val.value
@@ -107,8 +118,12 @@ class ListEnum(Enum):
             list: Converted list
 
         Example:
-            >>> TsxPolarization.convert_from(["SINGLE", "S", TsxPolarization.QUAD])
-            [<TsxPolarization.SINGLE: 'S'>, <TsxPolarization.SINGLE: 'S'>, <TsxPolarization.QUAD: 'Q'>]
+            >>> class Pol(ListEnum):
+            ...     SINGLE = "S"  # Single
+            ...     DUAL = "D"  # Dual
+            ...     QUAD = "Q"  # Quad
+            >>> Pol.convert_from(["SINGLE", "S", Pol.QUAD])
+            [<Pol.SINGLE: 'S'>, <Pol.SINGLE: 'S'>, <Pol.QUAD: 'Q'>]
 
         """
         if not isinstance(to_convert, list):
@@ -177,7 +192,7 @@ def remove_empty_values(
     Example:
         >>> lst = ["A", "T", "R", "", 3, None]
         >>> remove_empty_values(lst)
-        ["A", "T", "R", 3]
+        ['A', 'T', 'R', 3]
 
     """
     if not other_empty_values:
@@ -207,6 +222,11 @@ def select_dict(dict_to_select: dict, keys_to_select: list) -> dict:
 
     Returns:
         dict: Dictionary with selected keys
+
+    Example:
+        >>> dct = {"A": "T", "R": 3}
+        >>> select_dict(dct, ["A"])
+        {'A': 'T'}
     """
     return {k: v for k, v in dict_to_select.items() if k in keys_to_select}
 
@@ -221,6 +241,11 @@ def prune_dict(dict_to_prune: dict, keys_to_prune: list) -> dict:
 
     Returns:
         dict: Dictionary with pruned keys
+
+    Example:
+        >>> dct = {"A": "T", "R": 3}
+        >>> prune_dict(dct, ["A"])
+        {'R': 3}
     """
     return {k: v for k, v in dict_to_prune.items() if k not in keys_to_prune}
 
@@ -254,6 +279,13 @@ def strip_kwargs(function: Callable) -> Callable:
 
     Returns:
         Callable: Decorated function
+
+    Example:
+        >>> @strip_kwargs
+        ... def my_fct(a, **kwargs):
+        ...     return a
+        >>> my_fct(1, fdezf=0)
+        1
     """
 
     @wraps(function)
@@ -290,9 +322,9 @@ def list_to_dict(dict_list: list) -> dict:
         dict: Dictionary
 
     Example:
-        >>> lst = ["A","T", "R", 3]
+        >>> lst = ["A", "T", "R", 3]
         >>> list_to_dict(lst)
-        {"A": "T", "R": 3}
+        {'A': 'T', 'R': 3}
     """
     dictionary = {dict_list[i]: dict_list[i + 1] for i in range(0, len(dict_list), 2)}
     return dictionary
@@ -367,7 +399,7 @@ def find_by_key(data: dict, target: str) -> Any:
         ...              }
         ...        }
         >>> find_by_key(dct, "D")
-        "value"
+        'value'
 
     """
     val = None
@@ -402,8 +434,7 @@ def run_cli(
         int, str: Return value and output
 
     Example:
-        >>> # Run a command and get the output
-        >>> retval, output = run_cli(["gdalinfo", "--version"], in_background=False)
+        >>> retval, output = run_cli([sys.executable, "--version"], in_background=False)
         >>> retval
         0
     """
@@ -441,7 +472,7 @@ def run_cli(
         if not in_background:
             for line in process.stdout:  # pragma: no cover
                 line = line.decode(
-                    encoding=sys.stdout.encoding,
+                    encoding=sys.stdout.encoding or "utf-8",
                     errors=(
                         "replace" if sys.version_info < (3, 5) else "backslashreplace"
                     ),
@@ -474,7 +505,7 @@ def get_function_name() -> str:
         ...     return get_function_name()
         ...
         >>> huhuhu()
-        "huhuhu"
+        'huhuhu'
     """
     # pylint: disable=W0212
     return sys._getframe(1).f_code.co_name
@@ -488,10 +519,8 @@ def in_docker() -> bool:
         bool: True if inside a Docker container
 
     Example:
-        >>> if in_docker():
-        ...     print("OMG we are stuck in a Docker! Get me out of here!")
-        ... else:
-        ...     print("We are safe")
+        >>> isinstance(in_docker(), bool)
+        True
     """
     try:
         with open("/proc/1/cgroup") as ifh:
@@ -511,10 +540,10 @@ def chdir(newdir: AnyPathStrType) -> None:
         newdir (str): New directory
 
     Example:
-        >>> folder = r"C:/"
+        >>> import tempfile
+        >>> folder = tempfile.mkdtemp()
         >>> with chdir(folder):
-        ...     print(os.getcwd())
-        'C:/'
+        ...     assert os.getcwd() == os.path.expanduser(folder)
     """
     newdir = AnyPath(newdir)
     prevdir = os.getcwd()
@@ -570,7 +599,7 @@ def compare_version(lib: str | Version, version_to_check: str, operator: str) ->
     Example:
         >>> compare_version("geopandas", "0.10.0", ">=")
         True
-        >>> compare_version(sertit.__version__, "1.0.0", ">=")
+        >>> compare_version("0.1.0", "0.10.0", "<")
         True
 
     """

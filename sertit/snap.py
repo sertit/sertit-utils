@@ -99,26 +99,11 @@ def get_gpt_cli(
         list: GPT command line as a list
 
     Example:
-        >>> get_gpt_cli("graph_path", other_args=[])
-        SNAP Release version 8.0
-        SNAP home: C:/Program Files/snap/bin/..
-        SNAP debug: null
-        SNAP log level: WARNING
-        Java home: c:/program files/snap/jre/jre
-        Java version: 1.8.0_242
-        Processors: 16
-        Max memory: 53.3 GB
-        Cache size: 30.0 GB
-        Tile parallelism: 14
-        Tile size: 2048 x 2048 pixels
-        To configure your gpt memory usage:
-        Edit snap/bin/gpt.vmoptions
-        To configure your gpt cache size and parallelism:
-        Edit .snap/etc/snap.properties or gpt -c ${cachesize-in-GB}G -q ${parallelism}
-
-        ['gpt', '"graph_path"', '-q', 14, '-J-Xms2G -J-Xmx60G', '-J-Dsnap.log.level=ERROR',
-        '-J-Dsnap.jai.defaultTileSize=512', '-J-Dsnap.dataio.reader.tileWidth=512',
-        '-J-Dsnap.dataio.reader.tileHeight=512', '-J-Dsnap.jai.prefetchTiles=true', '-c 30G']
+        >>> cli = get_gpt_cli("graph_path", other_args=[])
+        >>> cli[0]
+        'gpt'
+        >>> '"graph_path"' in cli
+        True
     """
     # Overload with env variables
     if other_args is None:
@@ -164,6 +149,10 @@ def get_snap_version() -> Version:
 
     Returns:
         packaging.version.Version | None: The SNAP version, or None if it cannot be determined
+
+    Example:
+        >>> get_snap_version()  # doctest: +SKIP
+        <Version('8.0.0')>
     """
     snap_version = None
     try:

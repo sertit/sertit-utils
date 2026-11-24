@@ -106,16 +106,16 @@ def get_nodata_value_from_dtype(dtype) -> float:
         float: Nodata value
 
     Example:
-        >>> rasters_rio.get_nodata_value_from_dtype("uint8")
+        >>> get_nodata_value_from_dtype("uint8")
         255
 
-        >>> rasters_rio.get_nodata_value_from_dtype("uint16")
+        >>> get_nodata_value_from_dtype("uint16")
         65535
 
-        >>> rasters_rio.get_nodata_value_from_dtype("int8")
+        >>> get_nodata_value_from_dtype("int8")
         -128
 
-        >>> rasters_rio.get_nodata_value_from_dtype("float")
+        >>> get_nodata_value_from_dtype("float")
         -9999
     """
     dtype = np.dtype(dtype)
@@ -145,6 +145,15 @@ def bigtiff_value(arr: Any) -> str:
     Returns:
         str: YES or IF_NEEDED
 
+    Example:
+        >>> bigtiff_value(np.zeros((10, 10), dtype="uint8"))
+        'IF_NEEDED'
+        >>> # Simulate an array larger than 4 GB (without allocating it)
+        >>> class _BigArray:
+        ...     size = 2**33
+        ...     itemsize = 1
+        >>> bigtiff_value(_BigArray())
+        'YES'
     """
     try:
         itemsize = arr.itemsize
@@ -173,19 +182,26 @@ def any_raster_to_rio_ds(function: Callable) -> Callable:
         Callable: decorated function
 
     Example:
-        >>> # Create mock function
-        >>> @any_raster_to_rio_ds
-        ... def fct(ds):
-        ...     read(ds)
-        >>>
-        >>> # Test the two ways
-        >>> read1 = fct("path/to/raster.tif")
-        >>> with rasterio.open("path/to/raster.tif") as ds:
-        ...     read2 = fct(ds)
-        >>>
-        >>> # Test
-        >>> read1 == read2
-        True
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...     ) as out:
+        ...         out.write(np.zeros((3, 3), dtype="uint8"), 1)
+        ...
+        ...     # Create mock function
+        ...     @any_raster_to_rio_ds
+        ...     def fct(ds):
+        ...         return (ds.width, ds.height)
+        ...
+        ...     # Test the two ways
+        ...     read1 = fct(str(raster_path))
+        ...     with rasterio.open(raster_path) as ds:
+        ...         read2 = fct(ds)
+        ...
+        ...     # Assert
+        ...     assert read1 == read2 == (3, 3)
     """
 
     @wraps(function)
@@ -280,6 +296,19 @@ def get_new_shape(
     Returns:
         (int, int, bool): Height, width, do resampling
 
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=10, height=10, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 10, 1, 1),
+        ...     ) as out:
+        ...         out.write(np.zeros((10, 10), dtype="uint8"), 1)
+        ...
+        ...     # Double the resolution: halve the size
+        ...     print(get_new_shape(raster_path, resolution=2, size=None))
+        (5, 5, True)
     """
     # By default, do a resampling
     do_resampling = True
@@ -370,40 +399,11 @@ def update_meta(arr: AnyNumpyArray, meta: dict) -> dict:
         dict: Updated metadata
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> with rasterio.open(raster_path) as ds:
-        ...     meta = ds.meta
-        ...     arr = ds.read()
-        >>> meta
-        {
-            'driver': 'GTiff',
-            'dtype': 'float32',
-            'nodata': None,
-            'width': 300,
-            'height': 300,
-            'count': 4,
-            'crs': CRS.from_epsg(32630),
-            'transform': Affine(20.0, 0.0, 630000.0,0.0, -20.0, 4870020.0)
-        }
-        >>> new_arr = np.ma.masked_array(arr[:, ::2, ::2].astype(np.uint8), fill_value=0)
-        >>> new_arr.shape
-        (4, 150, 150)
-        >>> new_arr.dtype
-        dtype('uint8')
-        >>> new_arr.fill_value
-        0
-        >>> update_meta(new_arr, meta)
-        {
-            'driver': 'GTiff',
-            'dtype': dtype('uint8'),
-            'nodata': 0,
-            'width': 150,
-            'height': 150,
-            'count': 4,
-            'crs': CRS.from_epsg(32630),
-            'transform': Affine(20.0, 0.0, 630000.0, 0.0, -20.0, 4870020.0)
-        }
-
+        >>> meta = {"driver": "GTiff", "dtype": "float32", "nodata": None,
+        ...         "width": 10, "height": 10, "count": 2}
+        >>> arr = np.ma.masked_array(np.ones((4, 5, 6), dtype=np.uint8), fill_value=0)
+        >>> update_meta(arr, meta)
+        {'driver': 'GTiff', 'dtype': dtype('uint8'), 'nodata': np.uint8(0), 'width': 6, 'height': 5, 'count': 4}
     """
     # Manage raster shape (Stored in rasterio's way)
     shape = arr.shape
@@ -438,16 +438,15 @@ def get_data_mask(
         Sets 1 where the data is valid and 0 where it is not!
 
     Example:
-        >>> diag_arr = np.diag([1,2,3])
+        >>> diag_arr = np.diag([1, 2, 3])
+        >>> diag_arr
         array([[1, 0, 0],
                [0, 2, 0],
                [0, 0, 3]])
-        >>>
         >>> get_data_mask(diag_arr, has_nodata=False)
         array([[1, 0, 0],
                [0, 1, 0],
                [0, 0, 1]], dtype=uint8)
-        >>>
         >>> get_data_mask(diag_arr, has_nodata=False, default_nodata=1)
         array([[0, 1, 1],
                [1, 1, 1],
@@ -504,6 +503,24 @@ def rasterize(
 
     Returns:
         np.ma.masked_array, dict: Rasterized vector and its metadata
+
+    Example:
+        >>> from shapely.geometry import box
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=10, height=10, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 10, 1, 1),
+        ...     ) as out:
+        ...         out.write(np.zeros((10, 10), dtype="uint8"), 1)
+        ...
+        ...     polygon = gpd.GeoDataFrame(geometry=[box(2, 2, 8, 8)], crs="EPSG:4326")
+        ...     masked, meta = rasterize(raster_path, polygon)
+        ...
+        ...     # The box is burnt with the default value (1), outside is nodata (0)
+        ...     print(int(masked.max()), int(masked.min()), meta["nodata"])
+        1 0 0
     """
     if not isinstance(vector, gpd.GeoDataFrame):
         vector = vectors.read(vector, crs=ds.crs)
@@ -677,15 +694,25 @@ def vectorize(
         gpd.GeoDataFrame: Classes Vector
 
     Example:
-        >>> raster_path = "path/to/raster.tif"  # Classified raster, with no data set to 255
-        >>> vec1 = vectorize(raster_path)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     vec2 = vectorize(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> vec1 == vec2
-        True
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"  # Classified raster
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     vec1 = vectorize(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         vec2 = vectorize(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((vec1 == vec2).all().all())
+        ...     print(sorted(vec1.raster_val))
+        [1.0, 2.0]
     """
     return _vectorize(
         ds,
@@ -713,17 +740,26 @@ def get_valid_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoDataF
         gpd.GeoDataFrame: Vector of the valid data
 
     Example:
-        >>> raster_path = "path/to/raster.tif"  # Classified raster, with no data set to 255
-        >>> valid1 = get_valid_vector(raster_path)
-        >>>
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     valid2 = get_valid_vector(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> valid1 == valid2
-        True
-
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"  # Classified raster, nodata set to 0
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     valid1 = get_valid_vector(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         valid2 = get_valid_vector(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((valid1 == valid2).all().all())
+        ...     # One polygon, for the class 2
+        ...     print(len(valid1))
+        1
     """
     nodata = _vectorize(ds, values=None, get_nodata=True, default_nodata=default_nodata)
     return nodata[
@@ -747,16 +783,26 @@ def get_nodata_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoData
         gpd.GeoDataFrame: Nodata vector
 
     Example:
-        >>> raster_path = "path/to/raster.tif"  # Classified raster, with no data set to 255
-        >>> nodata1 = get_nodata_vector(raster_path)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     nodata2 = get_nodata_vector(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> nodata1 == nodata2
-        True
-
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"  # Classified raster, nodata set to 0
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     nodata1 = get_nodata_vector(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         nodata2 = get_nodata_vector(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((nodata1 == nodata2).all().all())
+        ...     # One polygon, for the nodata pixels
+        ...     print(len(nodata1))
+        1
     """
     nodata = _vectorize(ds, values=None, get_nodata=True, default_nodata=default_nodata)
     return nodata[
@@ -848,19 +894,30 @@ def mask(
         (np.ma.masked_array, dict): Masked array and its metadata
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> shape_path = "path/to/shapes.geojson"  # Any vector that geopandas can read
-        >>> shapes = gpd.read_file(shape_path)
-        >>> masked_raster1, meta1 = mask(raster_path, shapes)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     masked_raster2, meta2 = mask(ds, shapes)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> masked_raster1 == masked_raster2
-        True
-        >>> meta1 == meta2
-        True
+        >>> from shapely.geometry import box
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [2, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     # Shapes in the dataset CRS, covering the top-left 2x2 corner
+        ...     shapes = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        ...     masked_raster1, meta1 = mask(raster_path, shapes)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         masked_raster2, meta2 = mask(ds, shapes)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((masked_raster1 == masked_raster2).all())
+        ...     assert meta1 == meta2
+        ...     # The 5 pixels outside the shape are masked
+        ...     print(int(masked_raster1.mask.sum()), meta1["width"])
+        5 3
     """
     return _mask(ds, shapes=shapes, nodata=nodata, do_crop=False, **kwargs)
 
@@ -895,19 +952,29 @@ def crop(
         (np.ma.masked_array, dict): Cropped array and its metadata
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> shape_path = "path/to/shapes.geojson"  # Any vector that geopandas can read
-        >>> shapes = gpd.read_file(shape_path)
-        >>> cropped_raster1, meta1 = crop(raster_path, shapes)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     cropped_raster2, meta2 = crop(ds, shapes)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> cropped_raster1 == cropped_raster2
-        True
-        >>> meta1 == meta2
-        True
+        >>> from shapely.geometry import box
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [2, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     # Shapes in the dataset CRS, covering the top-left 2x2 corner
+        ...     shapes = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        ...     cropped_raster1, meta1 = crop(raster_path, shapes)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         cropped_raster2, meta2 = crop(ds, shapes)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((cropped_raster1 == cropped_raster2).all())
+        ...     # The raster is cropped to the shapes extent
+        ...     print(meta1["width"], meta1["height"])
+        2 2
     """
     return _mask(ds, shapes=shapes, nodata=nodata, do_crop=True, **kwargs)
 
@@ -924,6 +991,23 @@ def get_window(ds: AnyRasterType, window: Any):
     Returns:
         Window: Rasterio window
 
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(np.zeros((3, 3), dtype="uint8"), 1)
+        ...
+        ...     # From geographic bounds
+        ...     win = get_window(raster_path, (0, 0, 2, 2))
+        ...     # Or from a Window directly
+        ...     win2 = get_window(raster_path, Window(0, 0, 2, 2))
+        ...
+        ...     print(win.width, win.height, win2.width, win2.height)
+        2 2 2 2
     """
     return _get_col_row_window(window, ds.crs, ds.transform)
 
@@ -1006,18 +1090,26 @@ def read(
         np.ma.masked_array, dict: Masked array corresponding to the raster data and its metadata
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> raster1, meta1 = read(raster_path)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        ...     raster2, meta2 = read(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> raster1 == raster2
-        True
-        >>> meta1 == meta2
-        True
-
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     arr = np.arange(9, dtype="uint8").reshape(1, 3, 3)
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr)
+        ...
+        ...     raster1, meta1 = read(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         raster2, meta2 = read(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((raster1 == raster2).all())
+        ...     assert meta1 == meta2
+        ...     print(meta1["width"], meta1["height"], meta1["count"])
+        3 3 1
     """
     dst_transform = None
     if window is not None:
@@ -1097,14 +1189,26 @@ def write(
             which will warn about the ones it doesn't support)
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> raster_out = "path/to/out.tif"
-        >>>
-        >>> # Read raster
-        >>> raster, meta = read(raster_path)
-        >>>
-        >>> # Rewrite it on disk
-        >>> write(raster, meta, raster_out)
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     arr = np.array([[0, 1, 2], [3, 4, 255], [6, 7, 8]], dtype="uint8").reshape(1, 3, 3)
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326", nodata=255,
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr)
+        ...
+        ...     # Read raster
+        ...     raster, meta = read(raster_path)
+        ...
+        ...     # Rewrite it on disk
+        ...     raster_out = AnyPath(tmp_dir) / "out.tif"
+        ...     write(raster, meta, raster_out)
+        ...
+        ...     with rasterio.open(raster_out) as out:
+        ...         print(out.nodata, out.count)
+        255.0 1
     """
     raster_out = raster.copy()
 
@@ -1190,24 +1294,31 @@ def collocate(
         np.ma.masked_array, dict: Collocated array and its metadata
 
     Example:
-        >>> reference_path = "path/to/reference.tif"
-        >>> other_path = "path/to/other.tif"
-        >>> col_path = "path/to/collocated.tif"
-        >>>
-        >>> # Just open the master data
-        >>> with rasterio.open(reference_path) as reference_dst:
-        ...     # Read other
-        ...     other, other_meta = read(other_path)
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     reference_path = AnyPath(tmp_dir) / "reference.tif"
+        ...     other_path = AnyPath(tmp_dir) / "other.tif"
+        ...     arr = np.ones((1, 3, 3), dtype="uint8")
+        ...     for p in (reference_path, other_path):
+        ...         with rasterio.open(
+        ...             str(p), "w", driver="GTiff", dtype="uint8",
+        ...             width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...             transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...         ) as out:
+        ...             out.write(arr)
         ...
-        ...     # Collocate the other to the reference
-        ...     col_arr, col_meta = collocate(reference_dst.meta,
-        ...                                   other,
-        ...                                   other_meta,
-        ...                                   Resampling.bilinear)
+        ...     col_arr = None
+        ...     # Just open the master data
+        ...     with rasterio.open(reference_path) as reference_dst:
+        ...         # Read other
+        ...         other, other_meta = read(other_path)
         ...
-        >>> # Write it
-        >>> write(col_arr, col_meta, col_path)
-
+        ...         # Collocate the other to the reference
+        ...         col_arr, col_meta = collocate(
+        ...             reference_dst.meta, other, other_meta, Resampling.bilinear
+        ...         )
+        ...
+        ...     print(col_arr.shape, col_meta["width"])
+        (1, 3, 3) 3
     """
     collocated_arr = np.zeros(
         (reference_meta["count"], reference_meta["height"], reference_meta["width"]),
@@ -1264,17 +1375,12 @@ def sieve(
         (AnyNumpyArray, dict): Sieved array and updated meta
 
     Example:
-        >>> raster_path = "path/to/raster.tif"  # classified raster
-        >>>
-        >>> # Read raster
-        >>> raster, meta = read(raster_path)
-        >>>
-        >>> # Rewrite it
-        >>> sieved, sieved_meta = sieve(raster, meta, sieve_thresh=20)
-        >>>
-        >>> # Write it
-        >>> raster_out = "path/to/raster_sieved.tif"
-        >>> write(sieved, raster_out, sieved_meta)
+        >>> arr = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 0]], dtype="uint8")
+        >>> meta = {"dtype": "uint8", "width": 3, "height": 3}
+        >>> # The two isolated pixels (below the threshold of 2) are sieved out
+        >>> sieved, sieved_meta = sieve(arr, meta, sieve_thresh=2)
+        >>> print(int(sieved.sum()), sieved_meta["dtype"] is np.uint8)
+        0 True
     """
     assert connectivity in [4, 8]
 
@@ -1327,11 +1433,17 @@ def get_dim_img_path(
         list | AnyPathType: .img file (or list of .img files if :code:`get_list` is True)
 
     Example:
-        >>> dim_path = "path/to/dimap.dim"  # BEAM-DIMAP image
-        >>> img_path = get_dim_img_path(dim_path)
-        >>>
-        >>> # Read raster
-        >>> raster, meta = read(img_path)
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     # BEAM-DIMAP layout: a .data directory containing .img files
+        ...     data_dir = AnyPath(tmp_dir) / "product.data"
+        ...     data_dir.mkdir()
+        ...     _ = (data_dir / "band_1.img").write_text("x")
+        ...
+        ...     dim_path = AnyPath(tmp_dir) / "product.dim"  # BEAM-DIMAP image
+        ...     img_path = get_dim_img_path(dim_path)
+        ...
+        ...     print(img_path.name)
+        band_1.img
     """
     dim_path = AnyPath(dim_path)
     if dim_path.suffix == ".dim":
@@ -1356,16 +1468,24 @@ def get_extent(ds: AnyRasterType) -> gpd.GeoDataFrame:
         gpd.GeoDataFrame: Extent as a :code:`geopandas.GeoDataFrame`
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>>
-        >>> extent1 = get_extent(raster_path)
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     extent2 = get_extent(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> extent1 == extent2
-        True
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(np.zeros((3, 3), dtype="uint8"), 1)
+        ...
+        ...     extent1 = get_extent(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         extent2 = get_extent(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((extent1 == extent2).all().all())
+        ...     print(tuple(float(b) for b in extent1.total_bounds))
+        (0.0, 0.0, 3.0, 3.0)
     """
     return vectors.get_geodf(geom=[*ds.bounds], crs=ds.crs)
 
@@ -1383,16 +1503,25 @@ def get_footprint(ds: AnyRasterType) -> gpd.GeoDataFrame:
         gpd.GeoDataFrame: Footprint as a GeoDataFrame
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>>
-        >>> footprint1 = get_footprint(raster_path)
-        >>>
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     footprint2 = get_footprint(ds)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> footprint1 == footprint2
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     raster_path = AnyPath(tmp_dir) / "raster.tif"
+        ...     arr = np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(arr, 1)
+        ...
+        ...     footprint1 = get_footprint(raster_path)
+        ...     # or
+        ...     with rasterio.open(raster_path) as ds:
+        ...         footprint2 = get_footprint(ds)
+        ...
+        ...     # Assert those two approaches give the same result
+        ...     assert bool((footprint1 == footprint2).all().all())
+        ...     print(len(footprint1))
+        1
     """
     footprint = get_valid_vector(ds)
 
@@ -1423,15 +1552,20 @@ def merge_vrt(
             unsupported dashed options are rejected by :code:`gdalbuildvrt`
 
     Example:
-        >>> paths_utm32630 = ["path/to/raster1.tif", "path/to/raster2.tif", "path/to/raster3.tif"]
-        >>> paths_utm32631 = ["path/to/raster4.tif", "path/to/raster5.tif"]
-        >>>
-        >>> mosaic_32630 = "path/to/mosaic_32630.vrt"
-        >>> mosaic_32631 = "path/to/mosaic_32631.vrt"
-        >>>
-        >>> # Create mosaic, one per CRS (longer to open)
-        >>> merge_vrt(paths_utm32630, mosaic_32630)
-        >>> merge_vrt(paths_utm32631, mosaic_32631, **{"-srcnodata": "255", "-vrtnodata": "0"})
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     paths = []
+        ...     for i in range(2):
+        ...         p = AnyPath(tmp_dir) / f"raster{i}.tif"
+        ...         with rasterio.open(
+        ...             str(p), "w", driver="GTiff", dtype="uint8",
+        ...             width=2, height=2, count=1, crs="EPSG:4326",
+        ...             transform=rasterio.transform.from_origin(0, 2, 1, 1),
+        ...         ) as out:
+        ...             out.write(np.full((2, 2), i + 1, dtype="uint8"), 1)
+        ...         paths.append(str(p))
+        ...
+        ...     # Requires 'gdalbuildvrt' in the PATH (or a QGIS installation)
+        ...     merge_vrt(paths, str(AnyPath(tmp_dir) / "mosaic.vrt"))  # doctest: +SKIP
     """
     # Copy crs_paths in order not to modify it in place (replacing str by Paths for example)
     crs_paths_cp = paths.copy()
@@ -1556,15 +1690,23 @@ def merge_gtiff(paths: list, merged_path: AnyPathStrType, **kwargs) -> None:
             (GDAL will warn in :code:`write` about the unsupported ones)
 
     Example:
-        >>> paths_utm32630 = ["path/to/raster1.tif", "path/to/raster2.tif", "path/to/raster3.tif"]
-        >>> paths_utm32631 = ["path/to/raster4.tif", "path/to/raster5.tif"]
-        >>>
-        >>> mosaic_32630 = "path/to/mosaic_32630.tif"
-        >>> mosaic_32631 = "path/to/mosaic_32631.tif"
-        >>>
-        >>> # Create mosaic, one by CRS !
-        >>> merge_gtiff(paths_utm32630, mosaic_32630)
-        >>> merge_gtiff(paths_utm32631, mosaic_32631)
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     paths = []
+        ...     for i in range(2):
+        ...         p = AnyPath(tmp_dir) / f"raster{i}.tif"
+        ...         with rasterio.open(
+        ...             str(p), "w", driver="GTiff", dtype="uint8",
+        ...             width=2, height=2, count=1, crs="EPSG:4326",
+        ...             transform=rasterio.transform.from_origin(0, 2, 1, 1),
+        ...         ) as out:
+        ...             out.write(np.full((2, 2), i + 1, dtype="uint8"), 1)
+        ...         paths.append(str(p))
+        ...
+        ...     mosaic_path = AnyPath(tmp_dir) / "mosaic.tif"
+        ...     merge_gtiff(paths, str(mosaic_path))
+        ...
+        ...     print(mosaic_path.exists())
+        True
     """
     # Open datasets for merging
     tmp_dir = None
@@ -1650,22 +1792,11 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
         np.ndarray: Unpacked array
 
     Example:
-        >>> bit_array = np.random.randint(5, size=[3,3])
-        array([[1, 1, 3],
-               [4, 2, 0],
-               [4, 3, 2]], dtype=uint8)
-        >>>
+        >>> bit_array = np.array([1, 2], dtype="uint8")
         >>> # Unpack 8 bits (8*1, as itemsize of uint8 is 1)
         >>> unpackbits(bit_array, 8)
-        array([[[1, 0, 0, 0, 0, 0, 0, 0],
-                [1, 0, 0, 0, 0, 0, 0, 0],
-                [1, 1, 0, 0, 0, 0, 0, 0]],
-               [[0, 0, 1, 0, 0, 0, 0, 0],
-                [0, 1, 0, 0, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 0, 0, 0]],
-               [[0, 0, 1, 0, 0, 0, 0, 0],
-                [1, 1, 0, 0, 0, 0, 0, 0],
-                [0, 1, 0, 0, 0, 0, 0, 0]]], dtype=uint8)
+        array([[1, 0, 0, 0, 0, 0, 0, 0],
+               [0, 1, 0, 0, 0, 0, 0, 0]], dtype=uint8)
     """
     xshape = list(array.shape)
     array = array.reshape([-1, 1])
@@ -1694,12 +1825,8 @@ def read_bit_array(bit_mask: np.ndarray, bit_id: int | list) -> np.ndarray | lis
         np.ndarray | list: Binary mask or list of binary masks if a list of bit_id is given
 
     Example:
-        >>> bit_array = np.random.randint(5, size=[3,3])
-        array([[1, 1, 3],
-               [4, 2, 0],
-               [4, 3, 2]], dtype=uint8)
-
-        >>> # Get the 2nd bit array
+        >>> bit_array = np.array([[1, 1, 3], [4, 2, 0], [4, 3, 2]], dtype="uint8")
+        >>> # Get the bit 2 slice (bit 2, from the least significant bit)
         >>> read_bit_array(bit_array, 2)
         array([[0, 0, 0],
                [1, 0, 0],
@@ -1746,6 +1873,23 @@ def hillshade(
 
      Returns:
          (np.ma.masked_array, dict): Hillshade and its metadata
+
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     dem_path = AnyPath(tmp_dir) / "dem.tif"
+        ...     dem = (np.arange(25, dtype="float32") * 10).reshape(5, 5)
+        ...     with rasterio.open(
+        ...         str(dem_path), "w", driver="GTiff", dtype="float32",
+        ...         width=5, height=5, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 5, 10, 10),
+        ...     ) as out:
+        ...         out.write(dem, 1)
+        ...
+        ...     hs, hs_meta = hillshade(dem_path)
+        ...
+        ...     # A plane has a constant hillshade
+        ...     print(hs.shape, float(hs.min()) == float(hs.max()))
+        (1, 5, 5) True
     """
     array = ds.read(masked=True)
 
@@ -1809,6 +1953,22 @@ def slope(
 
      Returns:
          (np.ma.masked_array, dict): Slope and its metadata
+
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     dem_path = AnyPath(tmp_dir) / "dem.tif"
+        ...     dem = (np.arange(25, dtype="float32") * 10).reshape(5, 5)
+        ...     with rasterio.open(
+        ...         str(dem_path), "w", driver="GTiff", dtype="float32",
+        ...         width=5, height=5, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 5, 10, 10),
+        ...     ) as out:
+        ...         out.write(dem, 1)
+        ...
+        ...     sl, sl_meta = slope(dem_path)
+        ...
+        ...     print(sl.shape, float(sl.max()))
+        (1, 5, 5) 78.9041976928711
     """
     array = ds.read(masked=True)
 
@@ -1866,6 +2026,29 @@ def reproject_match(
 
     Returns:
         AnyNumpyArray, dict: Reprojected array and its metadata
+
+    Example:
+        >>> with tempfile.TemporaryDirectory() as tmp_dir:
+        ...     src_path = AnyPath(tmp_dir) / "src.tif"
+        ...     src_arr = np.ones((1, 3, 3), dtype="uint8")
+        ...     with rasterio.open(
+        ...         str(src_path), "w", driver="GTiff", dtype="uint8",
+        ...         width=3, height=3, count=1, crs="EPSG:4326",
+        ...         transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ...     ) as out:
+        ...         out.write(src_arr)
+        ...
+        ...     src_arr, src_meta = read(src_path)
+        ...
+        ...     # A destination with twice the resolution
+        ...     dst_meta = dict(src_meta)
+        ...     dst_meta["transform"] = rasterio.transform.from_origin(0, 3, 0.5, 0.5)
+        ...     dst_meta["width"], dst_meta["height"] = 6, 6
+        ...
+        ...     out_arr, out_meta = reproject_match(dst_meta, src_arr, src_meta)
+        ...
+        ...     print(out_arr.shape, out_meta["width"], out_meta["height"])
+        (1, 6, 6) 6 6
     """
 
     # Source metadata
