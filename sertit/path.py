@@ -19,13 +19,12 @@ import errno
 import logging
 import os
 import pprint
-import re
-import tarfile
 import tempfile
-import zipfile
 from typing import Any
 
-from sertit import AnyPath
+from packaging.version import Version
+
+from sertit import AnyPath, archives, misc
 from sertit.logs import SU_NAME, deprecation_warning
 from sertit.types import AnyPathStrType, AnyPathType
 
@@ -156,185 +155,6 @@ def real_rel_path(raw_path: AnyPathStrType, start: AnyPathStrType) -> AnyPathTyp
         rel_path = raw_path
 
     return rel_path
-
-
-def get_archived_file_list(archive_path: AnyPathStrType) -> list:
-    """
-    Get the list of all the files contained in an archive.
-    Only works with .zip and .tar files.
-
-    Args:
-        archive_path (AnyPathStrType): Archive path
-
-    Returns:
-        list: All files contained in the given archive
-
-    Example:
-        >>> with tempfile.TemporaryDirectory() as tmp:
-        ...     arch_path = AnyPath(tmp) / "zip.zip"
-        ...     with zipfile.ZipFile(arch_path, "w") as z:
-        ...         _ = z.writestr("file_1.txt", "x")
-        ...         _ = z.writestr("file_2.tif", "x")
-        ...     get_archived_file_list(arch_path)
-        ['file_1.txt', 'file_2.tif']
-    """
-    archive_path = AnyPath(archive_path)
-    if archive_path.suffix == ".zip":
-        try:
-            with zipfile.ZipFile(archive_path) as zip_ds:
-                file_list = [f.filename for f in zip_ds.filelist]
-        except zipfile.BadZipFile as ex:  # pragma: no cover
-            raise zipfile.BadZipFile(
-                f"Impossible to open archive: {archive_path}"
-            ) from ex
-    else:
-        try:
-            with tarfile.open(archive_path) as tar_ds:
-                tar_mb = tar_ds.getmembers()
-                file_list = [mb.name for mb in tar_mb]
-        except tarfile.ReadError as ex:  # pragma: no cover
-            raise tarfile.ReadError(
-                f"Impossible to open archive: {archive_path}"
-            ) from ex
-
-    return file_list
-
-
-def get_archived_path(
-    archive_path: AnyPathStrType,
-    regex: str,
-    as_list: bool = False,
-    case_sensitive: bool = False,
-    file_list: list = None,
-    **kwargs,
-) -> list | AnyPathType:
-    """
-    Get archived files path from inside the archive.
-    Only works with .zip and .tar files.
-
-    .. WARNING::
-        If :code:`as_list` is :code:`False`, it will only return the first file matched !
-
-    You can use this `site <https://regexr.com/>`_ to build your regex.
-
-    Args:
-        archive_path (AnyPathStrType): Archive path
-        regex (str): File regex (used by re) as it can be found in the getmembers() list
-        as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
-        case_sensitive (bool): If true, the regex is case-sensitive.
-        file_list (list): List of files to get archived from. Optional, if not given it will be re-computed.
-
-    Returns:
-        list | AnyPathType: Path from inside the zipfile
-
-    Example:
-        >>> with tempfile.TemporaryDirectory() as tmp:
-        ...     arch_path = AnyPath(tmp) / "zip.zip"
-        ...     with zipfile.ZipFile(arch_path, "w") as z:
-        ...         _ = z.writestr("dir/filename.tif", "x")
-        ...     get_archived_path(arch_path, ".*filename.tif")  # Use .* for any character
-        'dir/filename.tif'
-    """
-    # Get file list
-    archive_path = AnyPath(archive_path)
-
-    # Offer the ability to give the file list directly, as this operation is expensive when done with large archives stored on the cloud
-    if file_list is None:
-        file_list = get_archived_file_list(archive_path)
-
-    # Search for file
-    re_rgx = re.compile(regex) if case_sensitive else re.compile(regex, re.IGNORECASE)
-    archived_band_paths = list(filter(re_rgx.match, file_list))
-    if not archived_band_paths:
-        raise FileNotFoundError(
-            f"Impossible to find file {regex} in {get_filename(archive_path)}"
-        )
-
-    # Convert to str if needed
-    if not as_list:
-        archived_band_paths = archived_band_paths[0]
-
-    return archived_band_paths
-
-
-def get_archived_rio_path(
-    archive_path: AnyPathStrType,
-    regex: str,
-    as_list: bool = False,
-    file_list: list = None,
-    **kwargs,
-) -> list | AnyPathType:
-    """
-    Get archived file path from inside the archive, to be read with rasterio:
-
-    - :code:`zip+file://{zip_path}!{file_name}`
-    - :code:`tar+file://{tar_path}!{file_name}`
-
-
-    See `here <https://rasterio.readthedocs.io/en/latest/topics/datasets.html?highlight=zip#dataset-identifiers>`_
-    for more information.
-
-    .. WARNING::
-        It won't be readable by pandas, geopandas or xmltree!
-
-    .. WARNING::
-        If :code:`as_list` is :code:`False`, it will only return the first file matched !
-
-    You can use this `site <https://regexr.com/>`_ to build your regex.
-
-    Args:
-        archive_path (AnyPathStrType): Archive path
-        regex (str): File regex (used by re) as it can be found in the getmembers() list
-        as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
-        file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
-
-    Returns:
-        list | AnyPathType: Band path that can be read by rasterio
-
-    Example:
-        >>> with tempfile.TemporaryDirectory() as tmp:
-        ...     arch_path = AnyPath(tmp) / "output.zip"
-        ...     with zipfile.ZipFile(arch_path, "w") as z:
-        ...         _ = z.writestr("dir/filename.tif", "x")
-        ...     p = get_archived_rio_path(arch_path, ".*filename.tif")
-        ...     (p.startswith("/vsizip/"), p.endswith("dir/filename.tif"))
-        (True, True)
-    """
-    archive_path = AnyPath(archive_path)
-    ext = get_ext(archive_path)
-
-    if ext.split(".")[-1] in ["tar", "zip"]:
-        prefix = archive_path.suffix[-3:]
-    elif ext == ".tar.gz":
-        raise TypeError(
-            ".tar.gz files are too slow to be read from inside the archive. Please extract them instead."
-        )
-    else:
-        raise TypeError("Only .zip and .tar files can be read from inside its archive.")
-
-    # Search for file
-    archived_band_paths = get_archived_path(
-        archive_path, regex=regex, as_list=True, file_list=file_list
-    )
-
-    # Convert to rio path
-    if is_cloud_path(archive_path):
-        archived_band_paths = [
-            f"{prefix}+file+{archive_path}!{path}" for path in archived_band_paths
-        ]
-    else:
-        # archived_band_paths = [
-        #     f"{prefix}+file://{archive_path}!{path}" for path in archived_band_paths
-        # ]
-        archived_band_paths = [
-            f"/vsi{prefix}/{archive_path}/{path}" for path in archived_band_paths
-        ]
-
-    # Convert to str if needed
-    if not as_list:
-        archived_band_paths = archived_band_paths[0]
-
-    return archived_band_paths
 
 
 def get_filename(file_path: AnyPathStrType, other_exts: list | str = None) -> str:
@@ -722,3 +542,71 @@ def is_path(path: Any) -> bool:
     from cloudpathlib import CloudPath
 
     return isinstance(path, (str, Path, CloudPath))
+
+
+# -----------------------------------------------------------------------------
+# Deprecated archive functions, moved to the 'archives' module
+# -----------------------------------------------------------------------------
+
+
+@misc.deprecate(
+    removal_version=Version("2.1.0"),
+    details="Use 'archives.get_archived_file_list' instead.",
+)
+def get_archived_file_list(archive_path: AnyPathStrType) -> list:
+    """
+    Get the list of all the files contained in an archive.
+    Only works with .zip and .tar files.
+
+    Moved to :func:`sertit.archives.get_archived_file_list`.
+    """
+    return archives.get_archived_file_list(archive_path)
+
+
+@misc.deprecate(
+    removal_version=Version("2.1.0"),
+    details="Use 'archives.get_archived_path' instead.",
+)
+def get_archived_path(
+    archive_path: AnyPathStrType,
+    regex: str,
+    as_list: bool = False,
+    case_sensitive: bool = False,
+    file_list: list = None,
+    **kwargs,
+) -> list | AnyPathType:
+    """
+    Get archived files path from inside the archive.
+    Only works with .zip and .tar files.
+
+    Moved to :func:`sertit.archives.get_archived_path`.
+    """
+    return archives.get_archived_path(
+        archive_path,
+        regex,
+        as_list,
+        case_sensitive=case_sensitive,
+        file_list=file_list,
+        **kwargs,
+    )
+
+
+@misc.deprecate(
+    removal_version=Version("2.1.0"),
+    details="Use 'archives.get_archived_rio_path' instead.",
+)
+def get_archived_rio_path(
+    archive_path: AnyPathStrType,
+    regex: str,
+    as_list: bool = False,
+    file_list: list = None,
+    **kwargs,
+) -> list | AnyPathType:
+    """
+    Get archived file path from inside the archive, to be read with rasterio.
+
+    Moved to :func:`sertit.archives.get_archived_rio_path`.
+    """
+    return archives.get_archived_rio_path(
+        archive_path, regex, as_list, file_list=file_list, **kwargs
+    )

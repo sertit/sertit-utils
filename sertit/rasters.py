@@ -298,7 +298,7 @@ def _works_on_xds(function):
 
 
 # Is not lazy yet in GeoUtils
-@dask.guard_compute(nof_computes=1)
+@dask.guard_compute(max_computes=1)
 @any_raster_to_xr_ds
 @_works_on_xds
 def vectorize(
@@ -322,7 +322,8 @@ def vectorize(
 
     Args:
         xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        values (None | int | tuple): Only vectorize the polygon(s) corresponding to this/these value(s)
+        values (None | int | tuple): A number, a list or one-dimensional array of discrete values, a two-number tuple
+            for an inclusive (minimum, maximum) range, or "None" (the default) for every valid value.
         keep_values (bool): If True, keep the given values; if False, discard them and keep the others.
         dissolve (bool): Dissolve all the polygons into one. Only used when :code:`values` is given.
         default_nodata (int): Default nodata value to use when the raster has none.
@@ -334,46 +335,29 @@ def vectorize(
         LOGGER.warning("'vectorize' function is not lazy yet. Computing the raster.")
         xda = xda.compute()
 
-    # Manage values
-    wanted_values = None
-
     # Handle all types of values
     # For now, geoutils doesn't handle a list of values
     if values is not None:
         # We want to keep the values given as input
         if keep_values:
-            if is_iterable(values):
-                target_values = "all"
-                wanted_values = values
-            else:
-                target_values = values
+            target_values = values
 
-            if not is_iterable(values):
-                target_values = values
-            else:
-                target_values = "all"
-                wanted_values = tuple(
-                    i for i in np.unique(xda) if (i not in values) and (not np.isnan(i))
-                )
         # We want to discard the values given as input
         else:
             if not is_iterable(values):
                 values = (values,)
 
-            target_values = "all"
-            wanted_values = tuple(
-                i for i in np.unique(xda) if (i not in values) and (not np.isnan(i))
-            )
+            target_values = [
+                i
+                for i in np.unique(xda.data)
+                if (i not in values) and (not np.isnan(i))
+            ]
     else:
         target_values = "all"
 
     LOGGER.debug(f"Vectorizing with {target_values=}")
 
     gdf = xda.rst.polygonize(target_values=target_values)
-
-    # Keep only selected values
-    if wanted_values is not None:
-        gdf = gdf.loc[np.isin(gdf["raster_value"], wanted_values)]
 
     # Return valid geometries
     gdf = geometry.make_valid(gdf)
@@ -691,8 +675,6 @@ def get_new_shape(
     Returns:
         (int, int, float): Height, width and downsampling factor.
     """
-    # By default, set downsampling_factor to 1
-    downsampling_factor = 1
 
     def _get_new_dim(dim: int, res_old: float, res_new: float) -> (int, float):
         """
@@ -711,7 +693,7 @@ def get_new_shape(
             (int, float): New dimension, downsampling factor (new / old)
         """
         new_dim = int(np.round(dim * res_old / res_new))
-        return new_dim, res_new / res_old
+        return new_dim
 
     # By default keep original shape
     new_height = src_height
@@ -721,21 +703,18 @@ def get_new_shape(
     if size is not None:
         try:
             if new_height == size[1] and new_width == size[0]:
-                downsampling_factor = 1
+                pass
             else:
                 new_height = size[1]
                 new_width = size[0]
-                downsampling_factor = min(size[1] / new_height, size[0] / new_width)
         except (TypeError, KeyError) as exc:
             raise ValueError(
                 f"Size should be None or a 2 digits iterable: {size}"
             ) from exc
     elif resolution is not None:
         if isinstance(resolution, (int, float)):
-            new_height, downsampling_h = _get_new_dim(
-                new_height, src_res[1], resolution
-            )
-            new_width, downsampling_w = _get_new_dim(new_width, src_res[0], resolution)
+            new_height = _get_new_dim(new_height, src_res[1], resolution)
+            new_width = _get_new_dim(new_width, src_res[0], resolution)
         else:
             try:
                 if len(resolution) != 2:
@@ -744,31 +723,16 @@ def get_new_shape(
                     )
 
                 if resolution[0] is not None:
-                    new_width, downsampling_h = _get_new_dim(
-                        new_width, src_res[0], resolution[0]
-                    )
-                else:
-                    downsampling_h = 1
+                    new_width = _get_new_dim(new_width, src_res[0], resolution[0])
 
                 if resolution[1] is not None:
-                    new_height, downsampling_w = _get_new_dim(
-                        new_height, src_res[1], resolution[1]
-                    )
-                else:
-                    downsampling_w = 1
+                    new_height = _get_new_dim(new_height, src_res[1], resolution[1])
             except (TypeError, KeyError) as exc:
                 raise ValueError(
                     f"Resolution should be None or a 2 digits iterable: {resolution}"
                 ) from exc
 
-        downsampling_factor = min(downsampling_h, downsampling_w)
-    else:
-        downsampling_factor = 1
-
-    # downsampling_factor cannot be inferior to 1
-    downsampling_factor = max(1, downsampling_factor)
-
-    return new_height, new_width, downsampling_factor
+    return new_height, new_width
 
 
 def __handle_window(xda: xr.DataArray, window) -> xr.DataArray:
@@ -827,7 +791,7 @@ def __handle_reproj(
 ) -> xr.DataArray:
     # Manage dst fixed size
     LOGGER.debug("Forcing the correct shape or resolution by reprojecting the data.")
-    new_height, new_width, downsampling_factor = get_new_shape(
+    new_height, new_width = get_new_shape(
         src_width=xda.rst.width,
         src_height=xda.rst.height,
         src_res=xda.rst.res,
@@ -863,7 +827,7 @@ def __handle_dtype(xda: xr.DataArray, as_type) -> xr.DataArray:
 def read(
     ds: AnyRasterType,
     resolution: tuple | list | float = None,
-    size: tuple | list = None,
+    shape: tuple | list = None,
     window: Any = None,
     resampling: Resampling = Resampling.nearest,
     masked: bool = True,
@@ -890,8 +854,8 @@ def read(
     Args:
         ds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
         resolution (tuple | list | float): Resolution of the wanted band, in dataset resolution unit (X, Y)
-        size (tuple | list): Size of the array (width, height). Overrides resolution.
-        window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoDataFrame, Iterable, rasterio.Window...).
+        shape (tuple | list): Size of the array (height, width). Overrides resolution.
+        window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoPandas, Iterable, rasterio.Window...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             For pixel, please provide a rasterio.Window directly.
         resampling (Resampling): Resampling method
@@ -916,6 +880,11 @@ def read(
         >>> xds1 == xds2
         True
     """
+    if "size" in kwargs:
+        logs.deprecation_warning(
+            "'size' (width, height) is deprecated. Use 'shape' instead ((rst/rio.height, rst/rio.width), or rst/rio.shape)."
+        )
+        shape = kwargs.pop("size")
 
     # Manage chunks
     chunks = kwargs.pop("chunks", dask.get_default_chunks())
@@ -923,10 +892,15 @@ def read(
     # By default, give the downsampling
     need_reproj = False
     downsample = 1
+    if resampling is not None and shape is not None:
+        LOGGER.warning(
+            f"'resolution' ({resolution}) is ignored in favour of 'shape' ({shape})"
+        )
+
     if resampling == Resampling.nearest:
-        if size is not None:
+        if shape is not None:
             # height, width = shape
-            downsample = {"shape": size}
+            downsample = {"shape": shape}
         elif resolution is not None:
             # GeoUtils handles X/Y resolution
             # xres, yres = _check_resolution(options["res"])
@@ -970,7 +944,7 @@ def read(
 
         # Reproject raster if needed
         if need_reproj:
-            xda = __handle_reproj(xda, resolution, size, resampling, chunks)
+            xda = __handle_reproj(xda, resolution, shape, resampling, chunks)
 
         # Convert to dst dtype if needed
         xda = __handle_dtype(xda, as_type)
@@ -1066,8 +1040,6 @@ def write(
         >>> # Rewrite it
         >>> write(xds, raster_out)
     """
-    orig_dtype = xds.dtype
-
     delayed = None
     use_dask = dask.is_chunked(xds)
     compute = compute and use_dask
@@ -1082,9 +1054,8 @@ def write(
 
     # Write nodata
     nodata = kwargs.pop("nodata", get_nodata_value_from_dtype(dtype))
-    assert xds.dtype == orig_dtype, "2"
+    # TODO: https://github.com/GlacioHack/geoutils/issues/1021
     xds.rst.set_nodata(nodata)
-    assert xds.dtype == orig_dtype, "3"
     kwargs["nodata"] = nodata
 
     # Bigtiff if needed
@@ -1311,34 +1282,28 @@ def collocate(
             reference=reference, other=other, resampling=resampling, **kwargs
         )
     else:
-        try:
-            # Code inspired by the 'reproject_match' code from RasterDataset
-            collocated_xds = xr.Dataset(attrs=other.attrs)
-            for var in other.rio.vars:
-                # Get spatial dimensions from current array
-                x_dim, y_dim = other[var].rio.x_dim, other[var].rio.y_dim
+        # Code inspired by the 'reproject_match' code from RasterDataset
+        collocated_xds = xr.Dataset(attrs=other.attrs)
+        for var in other.rio.vars:
+            # Get spatial dimensions from current array
+            x_dim, y_dim = other[var].rio.x_dim, other[var].rio.y_dim
 
-                if isinstance(reference, xr.DataArray):
-                    ref = reference
-                else:
-                    # assert we have the same spatial dimensions in ref and other
-                    ref = reference[var].rio.set_spatial_dims(x_dim=x_dim, y_dim=y_dim)
+            if isinstance(reference, xr.DataArray):
+                ref = reference
+            else:
+                # assert we have the same spatial dimensions in ref and other
+                ref = reference[var].rio.set_spatial_dims(x_dim=x_dim, y_dim=y_dim)
 
-                # Colocate dataarray by dataarray
-                collocated_xds[var] = _collocate_dataarray(
-                    other=other[var].rio.set_spatial_dims(x_dim=x_dim, y_dim=y_dim),
-                    reference=ref,
-                    resampling=resampling,
-                    **kwargs,
-                )
-            collocated_xds = collocated_xds.rio.set_spatial_dims(
-                x_dim=other.rio.x_dim, y_dim=other.rio.y_dim
+            # Colocate dataarray by dataarray
+            collocated_xds[var] = _collocate_dataarray(
+                other=other[var].rio.set_spatial_dims(x_dim=x_dim, y_dim=y_dim),
+                reference=ref,
+                resampling=resampling,
+                **kwargs,
             )
-        except Exception:  # pragma: no cover
-            # For datasets, maybe the code here over is a bit much, so use the reproject match function as a backup (just in case)
-            collocated_xds = _collocate_dataarray(
-                reference=reference, other=other, resampling=resampling, **kwargs
-            )
+        collocated_xds = collocated_xds.rio.set_spatial_dims(
+            x_dim=other.rio.x_dim, y_dim=other.rio.y_dim
+        )
 
     # Assign directly the coordinates to correct tiny differences in coordinates due to float precision
 
@@ -1373,7 +1338,7 @@ def collocate(
 
 
 # Is not lazy yet in GeoUtils
-@dask.guard_compute(nof_computes=1)
+@dask.guard_compute(max_computes=1)
 @any_raster_to_xr_ds
 def sieve(
     xds: AnyRasterType, sieve_thresh: int, connectivity: int = 4
@@ -2266,17 +2231,34 @@ def reproject(
         # Update GDAL parameters
         transformer_options = __rpc_gdal_options(dem_path)
 
-    reprojected_xda = src_xda.rst.reproject(
-        crs=dst_crs,
-        res=pixel_size,
-        grid_size=shape,
-        nodata=nodata,
-        resampling=resampling,
-        transformer_options=transformer_options,
-        silent=False,
-        n_threads=num_threads,
-        memory_limit=64,
-    )
+    try:
+        reprojected_xda = src_xda.rst.reproject(
+            crs=dst_crs,
+            res=pixel_size,
+            grid_size=shape,
+            nodata=nodata,
+            resampling=resampling,
+            transformer_options=transformer_options,
+            silent=False,
+            n_threads=num_threads,
+            memory_limit=64,
+        )
+    except ValueError as ex:
+        if "use in-memory" in ex:
+            LOGGER.warning(ex)
+            reprojected_xda = src_xda.compute().rst.reproject(
+                crs=dst_crs,
+                res=pixel_size,
+                grid_size=shape,
+                nodata=nodata,
+                resampling=resampling,
+                transformer_options=transformer_options,
+                silent=False,
+                n_threads=num_threads,
+                memory_limit=64,
+            )
+        else:
+            raise ex
 
     # Rename DataArray
     if name:

@@ -31,7 +31,7 @@ from lxml.etree import (
 )
 from lxml.html.builder import E
 
-from sertit import AnyPath, files, path
+from sertit import AnyPath, archives, path
 from sertit.logs import SU_NAME
 from sertit.misc import ListEnum
 from sertit.types import AnyPathStrType
@@ -88,7 +88,7 @@ def read_archive(
 ) -> _Element:
     """
     Read an XML file from inside an archive (zip or tar).
-    Convenient duplicate of :code:`files.read_archived_xml`.
+    Convenient duplicate of :code:`archives.read_archived_xml`.
 
     Manages two cases:
 
@@ -121,7 +121,7 @@ def read_archive(
             if path.startswith("zip://") or path.startswith("tar://"):
                 path = path[5:]
 
-        return files.read_archived_xml(path, regex, file_list=file_list)
+        return archives.read_archived_xml(path, regex, file_list=file_list)
 
     except XMLSyntaxError as exc:  # pragma: no cover
         raise ValueError(f"Invalid metadata XML for {path}!") from exc

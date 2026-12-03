@@ -136,6 +136,40 @@ def test_strip_kwargs():
     )
 
 
+def test_deprecate():
+    """Test the deprecate decorator"""
+    from packaging.version import Version
+
+    # No removal version: warn and forward
+    @misc.deprecate()
+    def func1():
+        return 1
+
+    with pytest.warns(DeprecationWarning, match="Call to deprecated function 'func1'"):
+        ci.assert_val(func1(), 1, "No removal version")
+
+    # Future removal version: warn with removal info and forward
+    @misc.deprecate(removal_version=Version("3.0.0"), details="Moved elsewhere.")
+    def func2(a, b=None):
+        return a + (b or 0)
+
+    with pytest.warns(DeprecationWarning, match="will be removed in version 3.0.0"):
+        ci.assert_val(func2(1, b=2), 3, "Future removal version")
+
+    # Reached removal version: raise
+    current_version = Version(Version(__version__).base_version)
+
+    @misc.deprecate(removal_version=current_version, details="Moved elsewhere.")
+    def func3():
+        return 3
+
+    with pytest.raises(ValueError, match="was removed"):
+        func3()
+
+    # Function name is kept by the decorator
+    ci.assert_val(func1.__name__, "func1", "Decorator keeps name")
+
+
 def test_list_dict():
     """Test dict functions"""
     test_list = ["A", "T", "R", "", 3, None, "0"]

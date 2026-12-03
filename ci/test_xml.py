@@ -126,7 +126,7 @@ def test_xml(landsat_zip):
         ci.assert_xml_equal(xml.read(true_xml), xml.read(tmp_xml))
 
     # Read archive
-    # Based on `files.read_archived_xml`, so it is considered to work.
+    # Based on `archives.read_archived_xml`, so it is considered to work.
     # Just test the case with complete path to the archive
     xml_archived = (
         f"{landsat_zip}!{LANDSAT_NAME}/LM05_L1TP_200030_20121230_20200820_02_T2_MTL.xml"

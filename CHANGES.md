@@ -7,12 +7,15 @@
    - Drop nodata argument in `rasters.mask`, `rasters.crop`
    - Drop `dst_transform`, `gcps`, `rpcs`, `use_dask` in `rasters.reproject`, as these arguments are derived from the DataArray itself with GeoUtils
    - Rename `crs_paths`, `crs_merged_path` into `rasters_paths`, `merged_path` in `rasters.merge_gtiff`
+   - Use `shape` instead of `size` in `rasters.read` to conform to GeoUtils
    - Use `altitude` instead of `zenith` in `rasters.hillshade` to conform to GDAL
    - Remove kwargs in `geometry.buffer`
 - **BREAKING CHANGES**: Drop `rasters.reproject`'s `ortho_path` to better comply with dask workflows (writing parts should be kept outside of functions) ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))
 - **ENH: Factorise optional requirements through a decorator**
+- **ENH: Create `archives` module, moving archive-related functions from `files` and `path`**
+   - Archive functions are kept in `files` and `path` as deprecated wrappers, to be removed in 2.1.0 (new `misc.deprecate` decorator)
 - FIX: Better argument handling in `dask.get_or_create_dask_client`
 - FIX: Don't propagate kwargs to functions that cannot handle them ([#71](https://github.com/sertit/sertit-utils/issues/71))
     - New `misc.strip_kwargs` decorator: keyword arguments rejected by the engine are warned and dropped (instead of raising)

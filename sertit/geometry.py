@@ -551,7 +551,13 @@ def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFr
         >>> buffer(lines, 10).area[0]  # doctest: +SKIP
         334.1592653589793
     """
-    return vector.vct.buffer_metric(buffer_size=buffer_m, **kwargs)
+    if kwargs:
+        # TODO: https://github.com/GlacioHack/geoutils/issues/1027
+        vector_bfd = vector.copy()
+        vector_bfd.geometry = vector_bfd.buffer(buffer_m, **kwargs)
+        return vector_bfd
+    else:
+        return vector.vct.buffer_metric(buffer_size=buffer_m, **kwargs)
 
 
 @misc.strip_kwargs

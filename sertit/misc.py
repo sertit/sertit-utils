@@ -21,6 +21,7 @@ import pprint
 import re
 import subprocess
 import sys
+import warnings
 from collections.abc import Callable
 from contextlib import contextmanager
 from enum import Enum, unique
@@ -253,9 +254,11 @@ def prune_dict(dict_to_prune: dict, keys_to_prune: list) -> dict:
 # Error messages used by engines to reject a keyword argument by name:
 #   TypeError  - "f() got an unexpected keyword argument 'name'"
 #   ValueError - "unrecognized option 'NAME' for driver 'DRIVER'" (pyogrio)
+#   ValueError - "Source 'OPT' options require a Reducer." (geoutils)
 _REJECTED_KWARG_RE = re.compile(
     r"got an unexpected keyword argument '(\w+)'"
     r"|unrecognized option '(\w+)' for driver"
+    r"|Source (\w+) options require a Reducer"  # window in rst.reproject
 )
 
 
@@ -295,7 +298,11 @@ def strip_kwargs(function: Callable) -> Callable:
                 return function(*args, **kwargs)
             except (TypeError, ValueError) as exc:
                 match = _REJECTED_KWARG_RE.search(str(exc))
-                rejected = (match.group(1) or match.group(2)).lower() if match else None
+                rejected = (
+                    [g for g in match.groups() if g is not None][0].lower()
+                    if match
+                    else None
+                )
                 key = (
                     next((k for k in kwargs if k.lower() == rejected), None)
                     if rejected
@@ -303,12 +310,82 @@ def strip_kwargs(function: Callable) -> Callable:
                 )
                 if key is None:
                     raise
-                LOGGER.warning(
+                LOGGER.debug(
                     f"'{function.__name__}' does not accept '{key}'. It will be ignored."
                 )
                 del kwargs[key]
 
     return wrapper
+
+
+def deprecate(
+    removal_version: Version | None = None, details: str | None = None
+) -> Callable:
+    """
+    Decorator: trigger a DeprecationWarning for the decorated function.
+
+    Args:
+        removal_version (Version | None): The version at which the function will be removed.
+            If this version is reached, a ValueError is raised instead of the warning.
+        details (str | None): A description of why the function was deprecated.
+
+    Returns:
+        Callable: The decorator to decorate the function.
+
+    Example:
+        >>> @deprecate(removal_version=Version("3.0.0"), details="Moved to the archives module.")
+        ... def old_func():
+        ...     return 1
+        >>> old_func()
+        <DeprecationWarning: Call to deprecated function 'old_func'. Moved to the archives module.
+        This functionality will be removed in version 3.0.0.>
+        1
+    """
+
+    def deprecator_func(func: Callable) -> Callable:
+        @wraps(func)
+        def new_func(*args, **kwargs):
+            from sertit import __version__
+
+            # Get current base version (without dev changes)
+            current_version = Version(Version(__version__).base_version)
+
+            # True if it should warn, False if it should raise an error
+            should_warn = removal_version is None or removal_version > current_version
+
+            # Add text depending on the given arguments and 'should_warn'
+            text = (
+                f"Call to deprecated function '{func.__name__}'."
+                if should_warn
+                else f"Deprecated function '{func.__name__}' was removed in {removal_version}."
+            )
+
+            # Add the details explanation if given, and make sure the sentence is ended
+            if details is not None:
+                details_frm = details.strip()
+                if details_frm[0].islower():
+                    details_frm = details_frm[0].upper() + details_frm[1:]
+                text += " " + details_frm
+                if not any(text.endswith(c) for c in ".!?"):
+                    text += "."
+
+            if should_warn and removal_version is not None:
+                text += (
+                    f" This functionality will be removed in version {removal_version}."
+                )
+            elif not should_warn:
+                text += f" Current version: {__version__}."
+
+            if should_warn:
+                warnings.warn(text, category=DeprecationWarning, stacklevel=2)
+            else:
+                raise ValueError(text)
+
+            return func(*args, **kwargs)
+
+        return new_func
+
+    return deprecator_func
 
 
 def list_to_dict(dict_list: list) -> dict:

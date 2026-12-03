@@ -47,7 +47,7 @@ except ModuleNotFoundError as ex:  # pragma: no cover
         "Please install 'geopandas' to use the 'vectors' package."
     ) from ex
 
-from sertit import AnyPath, files, geometry, logs, misc, path, strings
+from sertit import AnyPath, archives, files, geometry, logs, misc, path, strings
 from sertit.logs import SU_NAME
 from sertit.types import AnyPathStrType, AnyPathType, AnyVectorType
 
@@ -527,7 +527,7 @@ def read(
         if vector.suffix in [".tar", ".zip"]:
             prefix = vector.suffix[-3:]
             if file_list is None:
-                file_list = path.get_archived_file_list(vector)
+                file_list = archives.get_archived_file_list(vector)
 
             try:
                 regex = re.compile(archive_regex)
