@@ -28,7 +28,7 @@ from rasterio import CRS
 from shapely import wkt
 
 from ci.script_utils import KAPUT_KWARGS, LANDSAT_NAME, s3_env, vectors_path
-from sertit import ci, files, path, vectors
+from sertit import archives, ci, files, path, vectors
 from sertit.logs import SU_NAME
 from sertit.vectors import EPSG_4326, DataSourceError
 
@@ -360,7 +360,7 @@ def test_read_archived(landsat_prod, landsat_zip, landsat_tar):
         vectors.read(landsat_tar, archive_regex=map_overlay_regex),
     )
 
-    file_list = path.get_archived_file_list(landsat_tar)
+    file_list = archives.get_archived_file_list(landsat_tar)
     ci.assert_geom_equal(
         map_overlay_extracted,
         vectors.read(landsat_tar, archive_regex=map_overlay_regex, file_list=file_list),
