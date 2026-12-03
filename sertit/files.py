@@ -58,7 +58,7 @@ def remove(path: AnyPathStrType) -> None:
     """
     path = AnyPath(path)
     if not path.exists():
-        LOGGER.debug(f"Non existing {path}")
+        LOGGER.debug(f"Non-existing {path}")
 
     elif path.is_dir():
         try:

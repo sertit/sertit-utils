@@ -119,7 +119,7 @@ def to_abspath(
         if abs_path.suffix:
             if raise_file_not_found:
                 # If the path specifies a file (with extension), it raises an exception
-                raise FileNotFoundError(f"Non existing file: {abs_path}")
+                raise FileNotFoundError(f"Non-existing file: {abs_path}")
 
         # If the path specifies a folder, it creates it
         elif create:

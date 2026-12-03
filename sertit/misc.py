@@ -105,7 +105,7 @@ class ListEnum(Enum):
         try:
             return next(enum for enum in cls if enum.value == val)
         except StopIteration as ex:
-            raise ValueError(f"Non existing {val} in {cls.list_values()}") from ex
+            raise ValueError(f"Non-existing {val} in {cls.list_values()}") from ex
 
     @classmethod
     def convert_from(cls, to_convert: list | str) -> list:

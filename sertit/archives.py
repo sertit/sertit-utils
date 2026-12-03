@@ -328,7 +328,7 @@ def add_to_zip(
 
     # Check if existing zipfile
     if not zip_path.is_file():
-        raise FileNotFoundError(f"Non existing {zip_path}")
+        raise FileNotFoundError(f"Non-existing {zip_path}")
 
     # Convert to list if needed
     if not isinstance(dirs_to_add, list):
