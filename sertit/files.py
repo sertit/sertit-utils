@@ -49,13 +49,16 @@ def remove(path: AnyPathStrType) -> None:
         path (AnyPathStrType): Path to be removed
 
     Example:
-        >>> path_to_remove = 'D:/path/to/remove'  # Could also be a file
-        >>> remove(path_to_remove)
-        path_to_remove deleted
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     path_to_remove = AnyPath(tmp) / "to_remove.txt"
+        ...     _ = path_to_remove.write_text("x")
+        ...     remove(path_to_remove)
+        ...     path_to_remove.exists()
+        False
     """
     path = AnyPath(path)
     if not path.exists():
-        LOGGER.debug(f"Non existing {path}")
+        LOGGER.debug(f"Non-existing {path}")
 
     elif path.is_dir():
         try:
@@ -84,23 +87,30 @@ def remove_by_pattern(
         extension (str): Extension wanted, optional. With or without point. (yaml or .yaml accepted)
 
     Example:
-        >>> directory = 'D:/path/to/folder'
-        >>> os.listdir(directory)
-        ["huhu.exe", "blabla.geojson", "haha.txt", "blabla"]
-        >>>
-        >>> remove(directory, "blabla*")
-        >>> os.listdir(directory)
-        ["huhu.exe", "haha.txt"] # Removes also directories
-        >>>
-        >>> remove(directory, "*", extension="txt")
-        >>> os.listdir(directory)
-        ["huhu.exe"]
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     directory = AnyPath(tmp)
+        ...     for f in ("huhu.exe", "blabla.geojson", "haha.txt"):
+        ...         _ = (directory / f).write_text("x")
+        ...     remove_by_pattern(directory, "blabla*")  # Removes also directories
+        ...     names = sorted(p.name for p in directory.iterdir())
+        ...
+        >>> names
+        ['haha.txt', 'huhu.exe']
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     directory = AnyPath(tmp)
+        ...     for f in ("huhu.exe", "haha.txt"):
+        ...         _ = (directory / f).write_text("x")
+        ...     remove_by_pattern(directory, "*", extension="txt")
+        ...     names = sorted(p.name for p in directory.iterdir())
+        ...
+        >>> names
+        ['huhu.exe']
     """
     directory = AnyPath(directory)
     if extension and not extension.startswith("."):
         extension = "." + extension
 
-    file_list = directory.glob(name_with_wildcard + extension)
+    file_list = directory.glob(name_with_wildcard + (extension or ""))
     for file in file_list:
         remove(file)
 
@@ -116,16 +126,27 @@ def copy(src: AnyPathStrType, dst: AnyPathStrType) -> AnyPathType:
     Returns:
         AnyPathType: New path
 
-    Examples:
-        >>> src = 'D:/path/to/copy'
-        >>> dst = 'D:/path/to/output'
-        >>> copy(src, dst)
-        copydir 'D:/path/to/output/copy'
+    Example:
+        >>> # Copy a directory
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     src = base / "copy"
+        ...     src.mkdir()
+        ...     _ = (src / "f.txt").write_text("x")
+        ...     res = copy(src, base / "output" / "copy")
+        ...
+        >>> res.name
+        'copy'
 
-        >>> src = 'D:/path/to/copy.txt'
-        >>> dst = 'D:/path/to/output/huhu.txt'
-        >>> copyfile = copy(src, dst)
-        'D:/path/to/output/huhu.txt' but with the content of copy.txt
+        >>> # Copy a file
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     base = AnyPath(tmp)
+        ...     _ = (src := base / "copy.txt").write_text("content")
+        ...     dst = base / "output"
+        ...     dst.mkdir()
+        ...     res = copy(src, dst / "huhu.txt")
+        ...     (res.name, res.read_text())  # with the content of copy.txt
+        ('huhu.txt', 'content')
     """
     src = AnyPath(src)
 
@@ -222,9 +243,11 @@ def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict:
         dict: JSON data
 
     Example:
-        >>> json_path = 'D:/path/to/json.json'
-        >>> read_json(json_path, print_file=False)
-        {"A": 1, "B": 2}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     json_path = AnyPath(tmp) / "json.json"
+        ...     _ = json_path.write_text('{"A": 1, "B": 2}')
+        ...     read_json(json_path, print_file=False)
+        {'A': 1, 'B': 2}
     """
 
     with open(json_file) as file:
@@ -251,9 +274,14 @@ def save_json(json_dict: dict, output_json: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_json = 'D:/path/to/json.json'
-        >>> json_dict = {"A": np.int64(1), "B": datetime.today(), "C": SomeEnum.some_name}
-        >>> save_json(output_json, json_dict)
+        >>> class SomeEnum(Enum):
+        ...     SOME_NAME = "some_name"
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_json = AnyPath(tmp) / "json.json"
+        ...     json_dict = {"A": np.int64(1), "C": SomeEnum.SOME_NAME}
+        ...     save_json(json_dict, output_json)
+        ...     read_json(output_json, print_file=False)
+        {'A': 1, 'C': 'some_name'}
     """
     kwargs["indent"] = kwargs.get("indent", 3)
     kwargs["cls"] = kwargs.get("cls", CustomJsonEncoder)
@@ -302,9 +330,11 @@ def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict:
         dict: YAML data
 
     Example:
-        >>> json_path = 'D:/path/to/json.json'
-        >>> read_json(json_path, print_file=False)
-        {"A": 1, "B": 2}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     yaml_path = AnyPath(tmp) / "yaml.yaml"
+        ...     _ = yaml_path.write_text("A: 1\\nB: 2\\n")
+        ...     read_yaml(yaml_path, print_file=False)
+        {'A': 1, 'B': 2}
     """
     with open(yaml_file) as f:
         data = yaml.safe_load(f)
@@ -327,9 +357,14 @@ def save_yaml(yaml_dict: dict, output_yaml: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_yaml = 'D:/path/to/yaml.yaml'
-        >>> yaml_dict = {"A": np.int64(1), "B": datetime.today(), "C": SomeEnum.some_name}
-        >>> save_yaml(output_yaml, json_dict)
+        >>> class SomeEnum(Enum):
+        ...     SOME_NAME = "some_name"
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_yaml = AnyPath(tmp) / "yaml.yaml"
+        ...     yaml_dict = {"A": np.int64(1), "C": SomeEnum.SOME_NAME}
+        ...     save_yaml(yaml_dict, output_yaml)
+        ...     read_yaml(output_yaml, print_file=False)
+        {'A': 1, 'C': 'some_name'}
     """
     kwargs["indent"] = kwargs.get("indent", 2)
     kwargs["Dumper"] = kwargs.get("Dumper", CustomYamlDumper)
@@ -351,11 +386,9 @@ def save_obj(obj: Any, path: AnyPathStrType, **kwargs) -> None:
             Arguments it doesn't accept are warned and dropped
 
     Example:
-        >>> output_pkl = 'D:/path/to/pickle.pkl'
-        >>> pkl_dict = {"A": np.ones([3, 3]),
-                        "B": datetime.today(),
-                        "C": SomeEnum.some_name}
-        >>> save_json(output_pkl, pkl_dict)
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_pkl = AnyPath(tmp) / "obj.pkl"
+        ...     save_obj({"A": [1, 2, 3], "B": datetime(2020, 1, 1)}, output_pkl)
     """
     with open(path, "wb+") as file:
         # Options dill.dump doesn't accept are handled by 'strip_kwargs'
@@ -373,9 +406,11 @@ def load_obj(path: AnyPathStrType) -> Any:
         object (Any): Pickled object
 
     Example:
-        >>> output_pkl = 'D:/path/to/pickle.pkl'
-        >>> load_obj(output_pkl)
-        {"A": np.ones([3, 3]), "B": datetime.today(), "C": SomeEnum.some_name}
+        >>> with tempfile.TemporaryDirectory() as tmp:
+        ...     output_pkl = AnyPath(tmp) / "obj.pkl"
+        ...     save_obj({"A": [1, 2, 3]}, output_pkl)
+        ...     load_obj(output_pkl)
+        {'A': [1, 2, 3]}
 
     """
     with open(path, "rb") as file:
@@ -395,11 +430,8 @@ def hash_file_content(file_content: str, len_param: int = 5) -> str:
         str: Hashed file content
 
     Example:
-        >>> read_json("path/to/json.json")
-        {"A": 1, "B": 2}
-        >>>
-        >>> hash_file_content(str(file_content))
-        "d3fad5bdf9"
+        >>> hash_file_content("abc")
+        '4833666013'
     """
     hasher = hashlib.shake_256()
     hasher.update(str.encode(file_content))

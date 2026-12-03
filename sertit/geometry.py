@@ -58,6 +58,13 @@ def to_gdf(any_gpd_type: gpd.GeoDataFrame | gpd.GeoSeries) -> gpd.GeoDataFrame:
 
     Returns:
         gpd.GeoDataFrame: A validated GeoDataFrame derived from the input GeoPandas object.
+
+    Example:
+        >>> from shapely import Polygon
+        >>> geoseries = gpd.GeoSeries([Polygon([(0, 0), (0, 1), (1, 1)])], crs="EPSG:4326")
+        >>> gdf = to_gdf(geoseries)
+        >>> (len(gdf), gdf.crs.to_epsg())
+        (1, 4326)
     """
     if isinstance(any_gpd_type, gpd.GeoSeries):
         any_gpd_type = gpd.GeoDataFrame(
@@ -79,6 +86,15 @@ def ensure_gdf(function: Callable) -> Callable:
 
     Returns:
         Callable: decorated function
+
+    Example:
+        >>> from shapely import Polygon
+        >>> @ensure_gdf
+        ... def my_fct(gdf):
+        ...     return len(gdf)
+        >>> geoseries = gpd.GeoSeries([Polygon([(0, 0), (0, 1), (1, 1)])], crs="EPSG:4326")
+        >>> my_fct(geoseries)  # The GeoSeries is converted to a GeoDataFrame
+        1
     """
 
     @wraps(function)
@@ -86,9 +102,9 @@ def ensure_gdf(function: Callable) -> Callable:
         any_gpd_type: gpd.GeoDataFrame | gpd.GeoSeries, *args, **kwargs
     ) -> gpd.GeoDataFrame:
         """
-        Path or dataset wrapper
+        GeoPandas object wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path or its dataset
+            any_gpd_type (gpd.GeoDataFrame | gpd.GeoSeries): A GeoPandas object (or a path to a vector)
             *args: args
             **kwargs: kwargs
 
@@ -112,10 +128,11 @@ def ensure_gdf(function: Callable) -> Callable:
 
 def from_polygon_to_bounds(polygon: AnyPolygonType) -> (float, float, float, float):
     """
-    Convert a :code:`shapely.polygon` to its bounds, sorted as :code:`left, bottom, right, top`.
+    Convert a :code:`shapely` polygon (or multipolygon) to its bounds,
+    sorted as :code:`left, bottom, right, top`.
 
     Args:
-        polygon (MultiPolygon): polygon to convert
+        polygon (AnyPolygonType): Polygon to convert
 
     Returns:
         (float, float, float, float): left, bottom, right, top
@@ -153,9 +170,8 @@ def from_bounds_to_polygon(
 
     Example:
         >>> poly = from_bounds_to_polygon(0.0, 0.0, 1.0, 1.0)
-        >>> print(poly)
-        'POLYGON ((1 0, 1 1, 0 1, 0 0, 1 0))'
-
+        >>> poly.bounds
+        (0.0, 0.0, 1.0, 1.0)
     """
     return box(min(left, right), min(top, bottom), max(left, right), max(top, bottom))
 
@@ -166,23 +182,21 @@ def get_wider_exterior(vector: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     Get the wider exterior of a MultiPolygon as a Polygon
 
     Args:
-        vector (gpd.GeoDataFrame): Polygon to simplify
+        vector (gpd.GeoDataFrame): Input vector
 
     Returns:
-        vector: gpd.GeoDataFrame: Wider exterior
+        gpd.GeoDataFrame: The wider exterior
 
     Example:
-        >>> # Open a raw footprint
-        >>> footprint_raw = vectors.read("footprint_raw.geojson")
-                                                           geometry
-        0         MULTIPOLYGON (((491053.524 5616778.498, 491262...
-        1         MULTIPOLYGON (((491314.496 5616444.620, 491295...
-        2         MULTIPOLYGON (((490783.440 5616102.457, 490923...
-        >>>
-        >>> # Get the wider exterior
-        >>> get_wider_exterior(footprint_raw)
-                                                        geometry
-        0      POLYGON ((491053.524 5616778.498, 491262.302 5...
+        >>> from shapely import MultiPolygon
+        >>> from shapely.geometry import box
+        >>> footprint_raw = gpd.GeoDataFrame(
+        ...     geometry=[MultiPolygon([box(0, 0, 1, 1), box(0, 0, 10, 10)])],
+        ...     crs="EPSG:2154",
+        ... )
+        >>> wider = get_wider_exterior(footprint_raw)
+        >>> (len(wider), float(wider.area.iloc[0]))
+        (1, 100.0)
     """
     vector = vector.explode(index_parts=True)
 
@@ -215,17 +229,14 @@ def make_valid(gdf: gpd.GeoDataFrame, verbose=False) -> gpd.GeoDataFrame:
         gpd.GeoDataFrame: Repaired geometries
 
     Example:
-        >>> # Open a raw  vector with invalid geometries
-        >>> raw = vectors.read("raw.geojson")
-                                                           geometry
-        0         MULTIPOLYGON (((491053.524 5616778.498, 491262...
-        1         MULTIPOLYGON (((491314.496 5616444.620, 491295...
-        2         MULTIPOLYGON (((490783.440 5616102.457, 490923...
-        >>>
-        >>> # Get the valid geometries
-        >>> make_valid(raw)
-                                                           geometry
-        1         MULTIPOLYGON (((491314.496 5616444.620, 491295...
+        >>> from shapely import Polygon
+        >>> bowtie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])  # self-intersecting
+        >>> raw = gpd.GeoDataFrame(geometry=[bowtie], crs="EPSG:4326")
+        >>> bool(raw.is_valid[0])
+        False
+        >>> valid = make_valid(raw)
+        >>> bool(valid.is_valid.all())
+        True
     """
     try:
         gdf.geometry = gdf.geometry.make_valid()
@@ -266,7 +277,8 @@ def simplify_footprint(
     Set a number of maximum vertices and this function will try to simplify the footprint to have less than this number of vertices.
     The tolerance will grow to try to respect this number of vertices.
 
-    This function will loop over a number of pixels of tolerence [1, 2, 4, 8, 16, 32, 64] (tolerance of gpd.simplify == resolution * tol_pix)
+    This function will loop over a number of pixels of tolerance [1, 2, 4, 8, 16, 32, 64, 128, 256]
+    (tolerance of gpd.simplify == resolution * tol_pix)
     If in the end, the number of vertices is still too high, a warning will be emitted.
 
     Args:
@@ -277,16 +289,16 @@ def simplify_footprint(
     Returns:
         gpd.GeoDataFrame: Simplified footprint
 
-    Examples:
-        >>> # Open a raw footprint
-        >>> footprint_raw = vectors.read("footprint_raw.geojson")
-        >>> len(footprint_raw.get_coordinates())
-        64757
-        >>>
-        >>> # Get the simplified footprint
-        >>> simplified = simplify_footprint(footprint_raw, 20)
-        >>> len(simplified.get_coordinates())
-        29
+    Example:
+        >>> import numpy as np
+        >>> from shapely import Polygon
+        >>> angles = np.linspace(0, 2 * np.pi, 200)
+        >>> r = 1 + 0.1 * np.sin(10 * angles)
+        >>> coords = list(zip(r * np.cos(angles), r * np.sin(angles)))
+        >>> footprint_raw = gpd.GeoDataFrame(geometry=[Polygon(coords)], crs="EPSG:2154")
+        >>> simplified = simplify_footprint(footprint_raw, 0.01)
+        >>> len(simplified.geometry.iloc[0].exterior.coords) <= 50
+        True
     """
     # Number of pixels of tolerance
     tolerance = [1, 2, 4, 8, 16, 32, 64, 128, 256]
@@ -338,17 +350,12 @@ def fill_polygon_holes(
         gpd.GeoDataFrame: GeoDataFrame with filled holes
 
     Example:
-        >>> # Open a polygon with holes
-        >>> holes = vectors.read("holes.geojson")
-        >>> # This polygons has interiors features, it has holes
-        >>> holes.interiors
-        3    [LINEARRING (491328.9981955575 5616655.8234532...
-        dtype: object
+        >>> from shapely import Polygon
+        >>> hole_poly = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)], [[(3, 3), (7, 3), (7, 7), (3, 7)]])
+        >>> holes = gpd.GeoDataFrame(geometry=[hole_poly], crs="EPSG:2154")
         >>> no_holes = fill_polygon_holes(holes)
-        Processing objects: 100%|██████████| 1/1 [00:00<00:00, 897.18it/s]
-        >>> no_holes.interiors
-        0    []
-        dtype: object
+        >>> len(no_holes.geometry.iloc[0].interiors)
+        0
     """
 
     def _fill_polygon(polygon: Polygon, threshold: float = None):
@@ -400,29 +407,20 @@ def line_merge(lines: gpd.GeoDataFrame, **kwargs) -> gpd.GeoDataFrame:
     Args:
         lines (gpd.GeoDataFrame): MultiLineString as a GeoDataFrame.
         **kwargs: Other :code:`shapely.line_merge` arguments
-            Arguments it doesn't accept are warned and dropped
+            Arguments the function doesn't accept are warned and dropped
 
     Returns:
         gpd.GeoDataFrame: GeoDataFrame composed of (Multi)LineStrings formed by combining the lines of the input GeoDataFrame
 
     Example:
-        >>> import geopandas as gpd
-        >>> from sertit import geometry
-        >>> lines = gpd.read("my_lines.shp")
-        >>> poly = gpd.read("my_poly.shp")
-                                                    geometry
-        0  POLYGON ((491460.248 5616687.073, 491460.248 5...
-        >>> geometry.split(poly, splitter=lines)
-        The lines are discontinuous and don't intersect totally the input polygon: nothing is splitted
-                                                    geometry
-        0  POLYGON ((491460.248 5616687.073, 491460.248 5...
-
-        >>> lines = geometry.line_merge(lines)
-        >>> geometry.split(poly, splitter=lines)
-        The lines are now merged into one and now intersect totally the input polygon: split is done
-                                                            geometry
-        0  POLYGON ((491460.248 5616687.073, 491460.248 5...
-        0  POLYGON ((491055.017 5616255.823, 491053.998 5...
+        >>> from shapely import LineString
+        >>> lines = gpd.GeoDataFrame(
+        ...     geometry=[LineString([(0, 0), (1, 1)]), LineString([(1, 1), (2, 2)])],
+        ...     crs="EPSG:4326",
+        ... )
+        >>> merged = line_merge(lines)
+        >>> (len(merged), merged.geometry.iloc[0].geom_type)
+        (1, 'LineString')
     """
     # Options shapely's ufunc doesn't accept are handled by 'strip_kwargs'
     merge_lines = shapely.line_merge(lines.dissolve().geometry.values, **kwargs)
@@ -439,7 +437,7 @@ def split(polygons: gpd.GeoDataFrame, splitter: gpd.GeoDataFrame):
     :code:`shapely.ops.split` algorithm applied to GeoDataFrames.
 
     Be careful: lines have to cut the whole polygon to work!
-    Use :code:`geometry.line_merge: to merge your lines if needed.
+    Use :code:`geometry.line_merge` to merge your lines if needed.
 
     Args:
         polygons (gpd.GeoDataFrame): Polygons to split
@@ -449,16 +447,13 @@ def split(polygons: gpd.GeoDataFrame, splitter: gpd.GeoDataFrame):
         gpd.GeoDataFrame: Split GeoDataFrame
 
     Example:
-        >>> import geopandas as gpd
-        >>> from sertit import geometry
-        >>> lines = gpd.read("my_lines.shp")
-        >>> poly = gpd.read("my_poly.shp")
-                                                    geometry
-        0  POLYGON ((491460.248 5616687.073, 491460.248 5...
-        >>> split_poly = geometry.split(poly, splitter=lines)
-                                                            geometry
-        0  POLYGON ((491460.248 5616687.073, 491460.248 5...
-        0  POLYGON ((491055.017 5616255.823, 491053.998 5...
+        >>> from shapely import LineString
+        >>> from shapely.geometry import box
+        >>> poly = gpd.GeoDataFrame(geometry=[box(0, 0, 10, 10)], crs="EPSG:4326")
+        >>> lines = gpd.GeoDataFrame(geometry=[LineString([(5, -1), (5, 11)])], crs="EPSG:4326")
+        >>> split_poly = split(poly, splitter=lines)
+        >>> len(split_poly)
+        2
     """
     out = polygons.dropna(axis=1).geometry
     for _, split in splitter.iterrows():
@@ -491,40 +486,34 @@ def intersects(
     Select the polygons of the input GeoDataFrame that intersects the other one and return them.
 
     A buffer can be added on the input GeoDataFrame to be sure the intersection is ok.
-    For example, when dealing with polygons and points on their borders, sometimes the points fall a tiny bit outside the polygon boundary and is not considred as intersecting.
+    For example, when dealing with polygons and points on their borders, sometimes the points fall a tiny bit outside the polygon boundary and are not considered as intersecting.
 
     :code:`gpd.intersects` algorithm applied to whole GeoDataFrames.
 
     Args:
         input (gpd.GeoDataFrame): Input GeoDataFrame from which the polygons will be selected
-        other (gpd.GeoDataFrame): Other GeoDataFrame from that will intersect the first one
-        buffer_on_input (float): Buffer size on thhe input GeoDataFrame
+        other (gpd.GeoDataFrame): Other GeoDataFrame that will intersect the first one
+        buffer_on_input (float): Buffer size on the input GeoDataFrame
 
     Returns:
         gpd.GeoDataFrame: Polygons of the input that intersects the other GeoDataFrame
 
-    Examples:
-        >>> water = vectors.read("water.geojson")
-        >>> lakes = vectors.read("lakes.geojson")
-        >>> intersects(water, lakes)
-                                                    geometry
-        2  POLYGON ((490733.035 5616749.035, 490936.972 5...
-        3  POLYGON ((491254.800 5616242.894, 491175.035 5...
-
-        >>> water = vectors.read("water.geojson")
-        >>> samples = vectors.read("samples.geojson")
-        >>>
-        >>> # Some samples are on the polygon boundary but for some reason fall a tiny bit outside and don't intersect the water
-        >>> intersects(water, samples)
-                                                    geometry
-        2  POLYGON ((490733.035 5616749.035, 490936.972 5...
-        >>>
-        >>> # Some samples are on the polygon boundary but for some reason fall a tiny bit outside and don't intersect the water
-        >>> # Use the buffer to handle this case. Use it carefully!
-        >>> intersects(water, samples, buffer_on_input=0.1)
-                                                    geometry
-        2  POLYGON ((490733.035 5616749.035, 490936.972 5...
-        3  POLYGON ((491254.800 5616242.894, 491175.035 5...
+    Example:
+        >>> from shapely.geometry import box
+        >>> water = gpd.GeoDataFrame(geometry=[box(0, 0, 10, 10)], crs="EPSG:4326")
+        >>> lakes = gpd.GeoDataFrame(
+        ...     geometry=[box(5, 5, 15, 15), box(20, 20, 30, 30)],
+        ...     crs="EPSG:4326",
+        ... )
+        >>> len(intersects(water, lakes))
+        1
+        >>> # A buffer can be used when the polygons almost touch each other (use it carefully!)
+        >>> lake = gpd.GeoDataFrame(geometry=[box(10.01, 5, 15, 15)], crs="EPSG:4326")
+        >>> len(intersects(water, lake))
+        0
+        >>> # Needs geoutils>=1.0 (for 'buffer_metric')
+        >>> len(intersects(water, lake, buffer_on_input=0.1))  # doctest: +SKIP
+        1
     """
     if buffer_on_input is not None:
         input_to_intersect = buffer(input, buffer_on_input)
@@ -536,6 +525,7 @@ def intersects(
     ]
 
 
+@misc.strip_kwargs
 @ensure_gdf
 def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFrame:
     """
@@ -545,23 +535,21 @@ def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFr
 
     Args:
         vector (gpd.GeoDataFrame): Input vector
-        buffer_m (int): Buffer size in meters.
+        buffer_m (float): Buffer size in meters.
+        **kwargs: Other arguments passed to :code:`geoutils.Vector.buffer_metric`
+            Arguments the function doesn't accept are warned and dropped
 
     Returns:
         gpd.GeoDataFrame: Buffered vector
 
     Example:
-        >>> lines = vectors.read(r"lines.shp")
-        >>> lines.area
-        0    0.0
-        1    0.0
-        dtype: float64
-        >>> lines_buffer = buffer(lines, 10)
-        >>> lines_buffer.area
-        0    5695.213033
-        1    5898.723719
-        dtype: float64
-
+        >>> from shapely import LineString
+        >>> lines = gpd.GeoDataFrame(geometry=[LineString([(0, 0), (1, 0)])], crs="EPSG:2154")
+        >>> float(lines.area[0])  # a line has no area
+        0.0
+        >>> # Needs geoutils>=1.0 (for 'buffer_metric')
+        >>> buffer(lines, 10).area[0]  # doctest: +SKIP
+        334.1592653589793
     """
     if kwargs:
         # TODO: https://github.com/GlacioHack/geoutils/issues/1027
@@ -569,7 +557,7 @@ def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFr
         vector_bfd.geometry = vector_bfd.buffer(buffer_m, **kwargs)
         return vector_bfd
     else:
-        return vector.vct.buffer_metric(buffer_size=buffer_m)
+        return vector.vct.buffer_metric(buffer_size=buffer_m, **kwargs)
 
 
 @misc.strip_kwargs
@@ -582,7 +570,8 @@ def nearest_neighbors(
     **kwargs,
 ) -> (np.ndarray, np.ndarray):
     """
-    For each point in src_gdf, find the closest point in candidates_gdf and return them with their distances (in the crs coordinates).
+    For each point in src_gdf, find the closest point in candidates_gdf and return them
+    with their distances (in the CRS coordinates).
 
     Closest points are:
 
@@ -602,19 +591,19 @@ def nearest_neighbors(
     Returns:
         (np.ndarray, np.ndarray): closest samples, distances
 
-    Examples:
-        >>> from sertit import geometry, vectors
-        >>> src = vectors.read("src.shp")
-        >>> candidates = vectors.read("candidates.shp")
-        >>> # There is only one point in the neighborhood of each src, the others are further than 100m
-        >>>
-        >>> # Radius method
-        >>> nearest_neighbors(src, candidates, method="radius", radius=100)
-        [array([13]) array([12]) array([0])], [array([39.62574458]) array([50.37121574]) array([90.98648454])]
-        >>>
-        >>> # k_neighbors method
-        >>> nearest_neighbors(src, candidates, method="k_neighbors", k_neighbors=1)
-        [array([13]) array([12]) array([0])], [array([39.62574458]) array([50.37121574]) array([90.98648454])]
+    Example:
+        >>> from shapely import Point
+        >>> src = gpd.GeoDataFrame(geometry=[Point(0, 0), Point(10, 0)], crs="EPSG:4326")
+        >>> candidates = gpd.GeoDataFrame(
+        ...     geometry=[Point(1, 0), Point(5, 0), Point(50, 0)],
+        ...     crs="EPSG:4326",
+        ... )
+        >>> indices, _ = nearest_neighbors(src, candidates, method="radius", radius=10)
+        >>> [len(i) for i in indices]
+        [2, 2]
+        >>> indices, _ = nearest_neighbors(src, candidates, method="k_neighbors", k_neighbors=1)
+        >>> [len(i) for i in indices]
+        [1, 1]
     """
     # Parse coordinates from points and insert them into a numpy array as RADIANS
     src = [(val.xy[0][0], val.xy[1][0]) for val in src_gdf.geometry.values]
@@ -704,7 +693,15 @@ def _get_radius_nearest(
 
 @ensure_gdf
 def force_2d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Have the force_2d function even with geopandas < 1.0.0"""
+    """
+    Have the :code:`force_2d` function even with :code:`geopandas < 1.0.0`
+
+    Example:
+        >>> from shapely import Point
+        >>> vect = gpd.GeoDataFrame(geometry=[Point(0, 0, 0)], crs="EPSG:4326")
+        >>> force_2d(vect).geometry[0].has_z
+        False
+    """
     try:
         vect.geometry = vect.geometry.force_2d()
     except AttributeError:  # pragma: no cover
@@ -715,7 +712,15 @@ def force_2d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 
 @ensure_gdf
 def force_3d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Have the force_3d function even with geopandas < 1.0.0"""
+    """
+    Have the :code:`force_3d` function even with :code:`geopandas < 1.0.0`
+
+    Example:
+        >>> from shapely import Point
+        >>> vect = gpd.GeoDataFrame(geometry=[Point(0, 0)], crs="EPSG:4326")
+        >>> force_3d(vect).geometry[0].has_z
+        True
+    """
     try:
         vect.geometry = vect.geometry.force_3d()
     except AttributeError:  # pragma: no cover

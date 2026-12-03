@@ -43,13 +43,21 @@ LOGGER = logging.getLogger(SU_NAME)
 
 def read(xml_path: AnyPathStrType) -> _Element:
     """
-    Read an XML file, even stored on the cloud
+    Read an XML file, even stored on the cloud.
 
     Args:
-        path (AnyPathStrType): Path to the XML file
+        xml_path (AnyPathStrType): Path to the XML file
 
     Returns:
         _Element: XML Root
+
+    Example:
+        >>> import tempfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     xml_path = AnyPath(tmpdir) / "test.xml"
+        ...     _ = xml_path.write_text("<root><A>1</A></root>")
+        ...     print(read(xml_path).find("A").text)
+        1
     """
     xml_path = AnyPath(xml_path)
     try:
@@ -79,21 +87,31 @@ def read_archive(
     path: AnyPathStrType, regex: str = None, file_list: list = None
 ) -> _Element:
     """
-    Read an XML file from inside an archive (zip or tar)
-    Convenient duplicate of :code:`archives.read_archived_xml`
+    Read an XML file from inside an archive (zip or tar).
+    Convenient duplicate of :code:`archives.read_archived_xml`.
 
     Manages two cases:
 
-    - complete path to an XML file stored inside an archive. In this case the filetree from inside the archive should be separated with a :code:`!`. Don't need to start with zip or tar
-    - path to the archive plus a regex looking inside the archive. Duplicate behaviour to :py:func:`archives.read_archived_xml`
+    - complete path to an XML file stored inside an archive. In this case the file tree from inside the archive should be separated with a :code:`!`. No need to start with zip or tar.
+    - path to the archive plus a regex looking inside the archive. Same behaviour as :code:`files.read_archived_xml`.
 
     Args:
         path (AnyPathStrType): Path to the XML file, stored inside an archive or path to the archive itself
-        regex (str): Optional. If specified, the path should be the archive path and the regex should be the key to find the XML file inside the archive.
+        regex (str): Optional. If specified, :code:`path` should be the archive path and :code:`regex` should be used to find the XML file inside the archive.
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
     Returns:
         _Element: XML Root
+
+    Example:
+        >>> import tempfile
+        >>> import zipfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     archive = AnyPath(tmpdir) / "test.zip"
+        ...     with zipfile.ZipFile(archive, "w") as z:
+        ...         _ = z.writestr("test.xml", "<root><A>1</A></root>")
+        ...     print(read_archive(archive, regex=".*test.xml").find("A").text)
+        1
     """
 
     try:
@@ -116,6 +134,15 @@ def write(xml: _Element, path: str) -> None:
     Args:
         xml (_Element): XML root
         path (str): Path where to write the XML file
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> import tempfile
+        >>> with tempfile.TemporaryDirectory() as tmpdir:
+        ...     out = AnyPath(tmpdir) / "out.xml"
+        ...     write(root, out)
+        ...     print(out.read_text().splitlines()[-1])
+        </root>
     """
     ElementTree(xml).write(str(path), pretty_print=True)
 
@@ -128,6 +155,12 @@ def add(el: _Element, field: str, value: Any) -> None:
         el (_Element): Element to complete
         field (str): New field
         value: Value to set
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> add(root, "B", 2)
+        >>> root.find("B").text
+        '2'
     """
     el.append(E(field, str(value)))
 
@@ -139,6 +172,12 @@ def remove(xml: _Element, field: str) -> None:
     Args:
         xml (_Element): Root XML
         field (str): Field to remove
+
+    Example:
+        >>> root = fromstring("<root><A>1</A><B>2</B></root>")
+        >>> remove(root, "B")
+        >>> [el.tag for el in root]
+        ['A']
     """
     [el.getparent().remove(el) for el in xml.iterfind(f".//{field}")]
 
@@ -152,18 +191,30 @@ def update_attrib(xml: _Element, field: str, attribute: str, value: Any) -> None
         field (str): Field to update
         attribute (str): Attribute to update
         value (Any): Value to set
+
+    Example:
+        >>> root = fromstring('<root><A attr="1"/></root>')
+        >>> update_attrib(root, "A", "attr", 2)
+        >>> root.find("A").get("attr")
+        '2'
     """
     [el.attrib.update({attribute: str(value)}) for el in xml.iterfind(f".//{field}")]
 
 
 def update_txt(xml: _Element, field: str, value: Any) -> None:
     """
-    Update in place a text of a field
+    Update in place the text of a field
 
     Args:
         xml (_Element): Root XML
         field (str): Field to update
         value (Any): Value to set
+
+    Example:
+        >>> root = fromstring("<root><A>1</A></root>")
+        >>> update_txt(root, "A", 2)
+        >>> root.find("A").text
+        '2'
     """
     try:
         xml.find(f".//{field}").text = str(value)
@@ -174,12 +225,18 @@ def update_txt(xml: _Element, field: str, value: Any) -> None:
 
 def update_txt_fct(xml: _Element, field: str, fct: Callable) -> None:
     """
-    Update in place a text of a field by applying a function to the value of the given field
+    Update in place the text of a field by applying a function to the value of the given field
 
     Args:
         xml (_Element): Root XML
         field (str): Field to update
         fct (Callable): Function to apply
+
+    Example:
+        >>> root = fromstring("<root><A>hello</A></root>")
+        >>> update_txt_fct(root, "A", str.upper)
+        >>> root.find("A").text
+        'HELLO'
     """
     try:
         elem = xml.find(f".//{field}")
@@ -192,16 +249,23 @@ def update_txt_fct(xml: _Element, field: str, fct: Callable) -> None:
 
 def convert_to_xml(src_ds: Any, attributes: list) -> _Element:
     """
-    Convert any dataset containing the given attributes to :code:`lxml _Element`
-    (i.e. netcdf dataset)
+    Convert a dataset containing the given attributes (e.g. a netCDF dataset)
+    to a :code:`lxml _Element`.
 
     Args:
         src_ds (Any): Any dataset containing the given attribute list
-        attributes(list): List of attributes to set in the wanted XML
+        attributes (list): List of attributes to set in the wanted XML
 
     Returns:
         _Element: Wanted XML
 
+    Example:
+        >>> class MyDS:
+        ...     name = "my_ds"
+        ...     date = datetime(2020, 5, 5)
+        >>> xml_root = convert_to_xml(MyDS(), ["name", "date"])
+        >>> [(el.tag, el.text) for el in xml_root]
+        [('name', 'my_ds'), ('date', '2020-05-05T00:00:00')]
     """
     # Create XML attributes
     global_attr = []
@@ -230,7 +294,7 @@ def convert_to_xml(src_ds: Any, attributes: list) -> _Element:
 
 def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
     """
-    Convert any dict containing the given attributes to a :code:`lxml _Element`.
+    Convert a dict containing the given attributes to a :code:`lxml _Element`.
 
     Replacements in keys:
 
@@ -239,12 +303,16 @@ def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
     - :code:`")"` to :code:`""`
 
     Args:
-        dict_to_cv (Any): Dict to convert into a XML
-        attributes(list): List of attributes to set in the wanted XML
+        dict_to_cv (dict): Dict to convert into an XML
+        attributes (list): List of attributes to set in the wanted XML
 
     Returns:
         _Element: Wanted XML
 
+    Example:
+        >>> xml_root = dict_to_xml({"A": "T", "date": datetime(2020, 5, 5)})
+        >>> [(el.tag, el.text) for el in xml_root]
+        [('A', 'T'), ('date', '2020-05-05T00:00:00')]
     """
     # Create XML attributes
     global_attr = []
@@ -279,13 +347,21 @@ def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
 
 def df_to_xml(src_ds: Any) -> _Element:
     """
-    Convert a :code:`pandas.DataFrame` or similar (which has a :code:`.to_xml()` function) to a :code:`lxml _Element`
+    Convert a :code:`pandas.DataFrame` or similar (which has a :code:`.to_xml()` method)
+    to a :code:`lxml _Element`.
 
     Args:
-        src_ds:
+        src_ds (Any): DataFrame-like object to convert
 
     Returns:
-        _Element: Wanted XML
+        _Element: Converted XML
+
+    Example:
+        >>> class FakeDF:
+        ...     def to_xml(self, index=False):
+        ...         return "<A>1</A>"
+        >>> df_to_xml(FakeDF()).tag
+        'A'
     """
     return fromstring(bytes(src_ds.to_xml(index=False), UTF_8))
 
@@ -300,6 +376,10 @@ def to_string(xml: _Element) -> str:
     Returns:
         str: XML as a string
 
+    Example:
+        >>> s = to_string(fromstring("<root><A>1</A></root>"))
+        >>> s.startswith("<?xml version='1.0'")
+        True
     """
     return tostring(
         xml, pretty_print=True, xml_declaration=True, encoding=UTF_8
