@@ -24,7 +24,6 @@ import pytest
 import rasterio
 import shapely
 import xarray as xr
-from cloudpathlib import AnyPath
 from rasterio._err import CPLE_AppDefinedError
 from rasterio.enums import Resampling
 
@@ -38,7 +37,17 @@ from ci.script_utils import (
     rasters_path,
     s3_env,
 )
-from sertit import ci, dask, geometry, path, rasters, rasters_rio, unistra, vectors
+from sertit import (
+    AnyPath,
+    ci,
+    dask,
+    geometry,
+    path,
+    rasters,
+    rasters_rio,
+    unistra,
+    vectors,
+)
 from sertit.rasters import (
     DEG_LAT_TO_M,
     FLOAT_NODATA,
