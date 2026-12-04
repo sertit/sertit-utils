@@ -14,14 +14,19 @@
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))
 - **ENH: Factorise optional requirements through a decorator**
-- **ENH: Create `archives` module, moving archive-related functions from `files` and `path`**
+- **ENH: Create `archives` module, moving archive-related functions from `files` and `path`** ([#84](https://github.com/sertit/sertit-utils/issues/84))
    - Archive functions are kept in `files` and `path` as deprecated wrappers, to be removed in 2.1.0 (new `misc.deprecate` decorator)
+- **ENH: Improve typing** ([#74](https://github.com/sertit/sertit-utils/issues/74))
 - FIX: Better argument handling in `dask.get_or_create_dask_client`
 - FIX: Don't propagate kwargs to functions that cannot handle them ([#71](https://github.com/sertit/sertit-utils/issues/71))
     - New `misc.strip_kwargs` decorator: keyword arguments rejected by the engine are warned and dropped (instead of raising)
     - Options of the GDAL and pyogrio engines are passed through as-is: unsupported options are warned by the engine itself, as in the rest of the ecosystem
 - FIX: Switch SNAP default log level from `WARNING` to `ERROR`
 - FIX: Fix incorrect behaviour of `convert_none` (did nothing) in `types.make_iterable`
+- FIX: `reproject`: in-memory fallback raised a `TypeError` (comparison of the exception object with a string)
+- FIX: `logs.reset_logging` set the non-existent `manager.disabled` attribute instead of `manager.disable`
+- FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
+- CI: Add `ty` (type checker) to pre-commit
 - DOC: Various updates and corrections ([#30(https://github.com/sertit/sertit-utils/issues/30))
 - CI: Test correctly minimal and optional deps
 - CI: Test dask laziness at function level rather than test level ([#27](https://github.com/sertit/sertit-utils/issues/27))

@@ -80,8 +80,8 @@ def bytes2snap(nof_bytes: int) -> str:
 
 
 def get_gpt_cli(
-    graph_path: str, other_args: list = None, display_snap_opt: bool = False
-) -> list:
+    graph_path: str, other_args: list[str] | None = None, display_snap_opt: bool = False
+) -> list[str | int]:
     """
     Get the GPT command line, with system-size optimizations.
     To see the SNAP options, run the command line with :code:`--diag`
@@ -115,7 +115,7 @@ def get_gpt_cli(
     snap_log_level = os.getenv(SU_SNAP_LOG_LEVEL, "ERROR")
     max_mem = int(os.environ.get(JAVA_OPTS_XMX, 0.95 * psutil.virtual_memory().total))
 
-    gpt_cli = [
+    gpt_cli: list[str | int] = [
         "gpt",
         strings.to_cmd_string(graph_path),
         "-q",
@@ -143,7 +143,7 @@ def get_gpt_cli(
     return gpt_cli
 
 
-def get_snap_version() -> Version:
+def get_snap_version() -> Version | None:
     """
     Get the SNAP version with a call to :code:`gpt --diag`.
 
@@ -154,7 +154,7 @@ def get_snap_version() -> Version:
         >>> get_snap_version()  # doctest: +SKIP
         <Version('8.0.0')>
     """
-    snap_version = None
+    snap_version: Version | None = None
     try:
         output = subprocess.run(["gpt", "--diag"], capture_output=True)
     except FileNotFoundError as exc:  # pragma: no cover
@@ -163,14 +163,13 @@ def get_snap_version() -> Version:
     stdout = output.stdout.decode("utf-8")
 
     if stdout is not None:
-        version_str = stdout.split("\n")
+        version_lines = stdout.split("\n")
         try:
-            version_str = [v for v in version_str if "version" in v][0]
+            version_str = [v for v in version_lines if "version" in v][0]
         except IndexError as ex:  # pragma: no cover
             LOGGER.debug(ex)
         else:
-            snap_version = version_str.split(" ")[-1]
-
-            snap_version = Version(snap_version)
+            version = version_str.split(" ")[-1]
+            snap_version = Version(version)
 
     return snap_version

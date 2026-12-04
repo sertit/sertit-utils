@@ -31,7 +31,7 @@ import tempfile
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -39,7 +39,6 @@ from cloudpathlib.exceptions import AnyPathTypeError
 
 try:
     import geopandas as gpd
-    from pyproj import CRS
     from shapely import Polygon, wkt
     from shapely.geometry.base import BaseGeometry
 except ModuleNotFoundError as ex:  # pragma: no cover
@@ -49,7 +48,11 @@ except ModuleNotFoundError as ex:  # pragma: no cover
 
 from sertit import AnyPath, archives, files, geometry, logs, misc, path, strings
 from sertit.logs import SU_NAME
-from sertit.types import AnyPathStrType, AnyPathType, AnyVectorType
+
+if TYPE_CHECKING:
+    from pyproj import CRS
+
+    from sertit.types import AnyPathStrType, AnyPathType, AnyVectorType
 
 try:
     import geoutils as gu
@@ -80,6 +83,9 @@ def is_geopandas_1_0() -> bool:
     """
     Is geopandas at least 1.0.0. The default engine changes from fiona to pyogrio.
 
+    Returns:
+        bool: True if geopandas >= 1.0.0
+
     Example:
         >>> isinstance(is_geopandas_1_0(), bool)
         True
@@ -90,6 +96,9 @@ def is_geopandas_1_0() -> bool:
 def use_pyogrio() -> bool:
     """
     Is the geopandas engine set to pyogrio (i.e. geopandas >= 1.0.0 and pyogrio installed).
+
+    Returns:
+        bool: True if the geopandas engine is pyogrio
 
     Example:
         >>> isinstance(use_pyogrio(), bool)
@@ -113,7 +122,7 @@ if use_pyogrio():
 else:  # pragma: no cover
     gpd.options.io_engine = "fiona"
     try:
-        from fiona._err import CPLE_AppDefinedError
+        from fiona._err import CPLE_AppDefinedError  # type: ignore[no-redef]
         from fiona.errors import DriverError as DataSourceError
         from fiona.errors import UnsupportedGeometryTypeError as GEOSException
     except ModuleNotFoundError as ex:
@@ -152,7 +161,10 @@ def to_utm_crs(lon: float, lat: float) -> CRS:  # noqa: F821
     return gpd.GeoDataFrame(geometry=point, crs=EPSG_4326).estimate_utm_crs()
 
 
-def get_geodf(geom: BaseGeometry | list | gpd.GeoSeries, crs: str) -> gpd.GeoDataFrame:
+def get_geodf(
+    geom: BaseGeometry | list[BaseGeometry] | list[float] | gpd.GeoSeries,
+    crs: CRS | str | int,
+) -> gpd.GeoDataFrame:
     """
     Get a GeoDataFrame from a geometry and a crs
 
@@ -279,7 +291,9 @@ def get_aoi_wkt(aoi_path: AnyPathStrType, as_str: bool = True) -> tuple[str | Po
     return aoi
 
 
-def shapes_to_gdf(shapes: Generator, crs: str) -> gpd.GeoDataFrame:
+def shapes_to_gdf(
+    shapes: Generator[tuple[dict[str, Any], Any], None, None], crs: CRS | str | int
+) -> gpd.GeoDataFrame:
     """
     Convert rasterio shapes to geodataframe
 
@@ -322,7 +336,10 @@ def shapes_to_gdf(shapes: Generator, crs: str) -> gpd.GeoDataFrame:
         return poly
 
     # Convert results to pandas (because of invalid geometries) and save it
-    pd_results = pd.DataFrame(shapes, columns=["geometry", "raster_val"])
+    pd_results = pd.DataFrame(
+        shapes,
+        columns=["geometry", "raster_val"],  # ty: ignore[invalid-argument-type]
+    )
 
     if not pd_results.empty:
         # Convert to proper polygons(correct geometries)
@@ -368,7 +385,11 @@ def write(gdf: gpd.GeoDataFrame, path: AnyPathStrType, **kwargs) -> None:
             raise NotImplementedError("Impossible to write a KMZ for now.")
 
     # Driver options it doesn't support are warned and dropped (by 'strip_kwargs')
-    gdf.to_file(str(path), driver=driver, **misc.prune_dict(kwargs, ["window"]))
+    gdf.to_file(
+        str(path),  # ty: ignore[invalid-argument-type]
+        driver=driver,
+        **misc.prune_dict(kwargs, ["window"]),
+    )
 
 
 def copy(src_path: AnyPathStrType, dst_path: AnyPathStrType) -> AnyPathType:
@@ -413,10 +434,10 @@ def copy(src_path: AnyPathStrType, dst_path: AnyPathStrType) -> AnyPathType:
 
 
 def read(
-    vector: AnyVectorType | gpd.GeoSeries = None,
-    crs: Any = None,
-    archive_regex: str = None,
-    window: Any = None,
+    vector: AnyVectorType | gpd.GeoSeries | None = None,
+    crs: CRS | str | int | None = None,
+    archive_regex: str | None = None,
+    window: Any | None = None,
     **kwargs,
 ) -> gpd.GeoDataFrame:
     """
@@ -501,7 +522,7 @@ def read(
 
     # Default values
     gpd_vect_path = str(vector)
-    arch_path = None
+    arch_path: str | None = None
 
     # -- Manage window and convert it to a bbox
     if window is not None:
@@ -530,7 +551,7 @@ def read(
                 file_list = archives.get_archived_file_list(vector)
 
             try:
-                regex = re.compile(archive_regex)
+                regex = re.compile(archive_regex)  # type: ignore[type-var,assignment] # ty: ignore[no-matching-overload]
                 arch_path = list(filter(regex.match, file_list))[0]
 
                 # Different template if on cloud or not... (only tested with S3)
@@ -551,7 +572,8 @@ def read(
         pass
 
     # Check existence of the file (here and not before to handle fsspec cases with '!')
-    if not AnyPath(vector).exists():
+    vector = AnyPath(vector)
+    if not vector.exists():
         # Handle vectors as a GDB layer
         if ".gdb" in str(vector.parent):
             try:
@@ -597,7 +619,7 @@ def _open_vector(gpd_vect_path: str, **kwargs) -> gpd.GeoDataFrame:
 
 
 def _read_vector_core(
-    gpd_vect_path: str, raw_path: AnyPathStrType, arch_path: str, crs, **kwargs
+    gpd_vect_path: str, raw_path: AnyPathStrType, arch_path: str | None, crs, **kwargs
 ):
     """
     Read vector (core function) with correctly formatted paths.
@@ -676,7 +698,7 @@ def _read_vector_core(
 def _read_kml(
     gpd_vect_path: str,
     raw_path: AnyPathStrType,
-    arch_path: str = None,
+    arch_path: str | None = None,
     tmp_dir=None,
     **kwargs,
 ) -> gpd.GeoDataFrame:
@@ -786,7 +808,7 @@ def _read_kml(
 def ogr2gpkg(
     vector_path: AnyPathStrType,
     out_dir: AnyPathStrType,
-    arch_vect_path: str = None,
+    arch_vect_path: str | None = None,
 ) -> str:
     """
     Wrapper of ogr2ogr function, converting the input vector to GPKG.
@@ -812,16 +834,19 @@ def ogr2gpkg(
     # archived vector_path are extracted in a tmp folder so no need to be downloaded
     if vector_path.suffix == ".zip":
         with zipfile.ZipFile(vector_path, "r") as zip_ds:
-            vect_path = zip_ds.extract(arch_vect_path, out_dir)
+            # ty: ignore[invalid-argument-type]
+            zip_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type]
+        vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
     elif vector_path.suffix == ".tar":
         with tarfile.open(vector_path, "r") as tar_ds:
-            tar_ds.extract(arch_vect_path, out_dir)
-            vect_path = os.path.join(out_dir, arch_vect_path)
+            # ty: ignore[invalid-argument-type]
+            tar_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type]
+        vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
     else:
         # vector_path should be downloaded to work with 'ogr2ogr'
         if path.is_cloud_path(vector_path):
-            vector_path = AnyPath(vector_path).fspath
-        vect_path = vector_path
+            vector_path = AnyPath(vector_path).fspath  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+        vect_path = str(vector_path)
 
     vect_path_gpkg = os.path.join(
         out_dir,
@@ -844,7 +869,7 @@ def ogr2gpkg(
 
 
 @contextmanager
-def utm_crs(gdf: gpd.GeoDataFrame) -> None:
+def utm_crs(gdf: gpd.GeoDataFrame) -> Generator[gpd.GeoDataFrame]:
     """
     Temporarily change the CRS of a vector, i.e. when computing area-based
     statistics or features (e.g. the centroid) that need a meter-based CRS.

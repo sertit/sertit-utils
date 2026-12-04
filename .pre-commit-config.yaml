@@ -26,3 +26,17 @@ repos:
         args:
           - --fix
       - id: ruff-format
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    # ty version.
+    rev: v1.1.0
+    hooks:
+      - id: ty
+  - repo: local
+    hooks:
+      # Docstrings and signatures must stay in sync (see ci/docstr_check.py)
+      - id: docstr-check
+        name: docstr-check
+        entry: python scripts/docstr_check.py
+        language: python
+        pass_filenames: false
+        always_run: true

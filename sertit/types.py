@@ -17,7 +17,7 @@
 
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
 import xarray as xr
@@ -39,25 +39,25 @@ except ModuleNotFoundError:  # pragma: no cover
     DatasetReader = Any
     DatasetWriter = Any
 
-AnyPathType = CloudPath | Path
+AnyPathType: TypeAlias = CloudPath | Path
 """Any Path Type (derived from Pathlib and CloudpathLib)"""
 
-AnyPathStrType = str | CloudPath | Path
+AnyPathStrType: TypeAlias = str | CloudPath | Path
 """Same as :code:`AnyPathType` but appended with :code:`str`"""
 
-AnyXrDataStructure = xr.DataArray | xr.Dataset
+AnyXrDataStructure: TypeAlias = xr.DataArray | xr.Dataset
 """Xarray's DataArray or Dataset"""
 
-AnyNumpyArray = np.ndarray | np.ma.masked_array
+AnyNumpyArray: TypeAlias = np.ndarray | np.ma.masked_array
 """Numpy array or masked array"""
 
-AnyPolygonType = Polygon | MultiPolygon
+AnyPolygonType: TypeAlias = Polygon | MultiPolygon
 """Shapely Polygon or MultiPolygon"""
 
-AnyRioDatasetType = DatasetReader | DatasetWriter
+AnyRioDatasetType: TypeAlias = DatasetReader | DatasetWriter
 """ Any Rasterio Dataset Type (both Reader | Writer) """
 
-AnyRasterType = (
+AnyRasterType: TypeAlias = (
     AnyPathStrType | tuple[AnyNumpyArray, dict] | AnyXrDataStructure | AnyRioDatasetType
 )
 
@@ -70,7 +70,7 @@ Any object potentially describing a raster:
 - or its array + metadata (``np.ndarray`` + dict)
 """
 
-AnyVectorType = AnyPathStrType | GeoDataFrame
+AnyVectorType: TypeAlias = AnyPathStrType | GeoDataFrame
 """
 Any object potentially describing a vector:
 
@@ -129,7 +129,7 @@ def is_iterable(obj: Any, str_allowed: bool = False):
 
 def make_iterable(
     obj: Any, str_allowed: bool = False, convert_none: bool = False
-) -> list | None:
+) -> Any:
     """
     Convert the object to a list if this object is not iterable
 
@@ -160,7 +160,7 @@ def make_iterable(
             If False (default), :code:`None` is returned as is.
 
     Returns:
-        list | None: Object as an iterable
+        Any: Object as an iterable
 
     Example:
 

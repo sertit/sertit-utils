@@ -15,6 +15,8 @@
 # limitations under the License.
 """Tools for paths and files"""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import logging
@@ -24,19 +26,22 @@ from datetime import date, datetime
 from enum import Enum
 from json import JSONDecoder, JSONEncoder
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import dill
 import numpy as np
 import yaml
 from cloudpathlib import CloudPath
-from lxml import etree, html
 from packaging.version import Version
 
 from sertit import AnyPath, archives, misc, path
 from sertit.logs import SU_NAME
 from sertit.strings import DATE_FORMAT
-from sertit.types import AnyPathStrType, AnyPathType
+
+if TYPE_CHECKING:
+    from lxml import etree, html
+
+    from sertit.types import AnyPathStrType, AnyPathType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -76,7 +81,7 @@ def remove(path: AnyPathStrType) -> None:
 def remove_by_pattern(
     directory: AnyPathStrType,
     name_with_wildcard: str = "*",
-    extension: str = None,
+    extension: str | None = None,
 ) -> None:
     """
     Remove files corresponding to a pattern from a directory.
@@ -150,10 +155,10 @@ def copy(src: AnyPathStrType, dst: AnyPathStrType) -> AnyPathType:
     """
     src = AnyPath(src)
 
+    out: AnyPathType
     if path.is_cloud_path(src):
-        out = src.download_to(dst)
+        out = src.download_to(dst)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
     else:
-        out = None
         try:
             if src.is_dir():
                 out = AnyPath(shutil.copytree(src, dst))
@@ -175,9 +180,9 @@ class CustomDecoder(JSONDecoder):
 
     # Override the default method
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, object_hook=self.object_hook, **kwargs)
+        super().__init__(*args, object_hook=self._object_hook, **kwargs)
 
-    def object_hook(self, obj: Any):
+    def _object_hook(self, obj: Any):
         """
         Overload of object_hook function that deals with :code:`datetime.datetime`
 
@@ -215,23 +220,21 @@ class CustomJsonEncoder(JSONEncoder):
     """Encoder for JSON with methods for datetimes and np.int64"""
 
     # pylint: disable=W0221
-    def default(self, obj):
+    def default(self, o: Any) -> Any:
         """Overload of the default method"""
-        if isinstance(obj, (date, datetime)):
-            out = obj.isoformat()
-        elif isinstance(obj, (np.int64, np.int32)):
-            out = int(obj)
-        elif isinstance(obj, Enum):
-            out = obj.value
-        elif isinstance(obj, set | Path) or path.is_cloud_path(obj):
-            out = str(obj)
+        if isinstance(o, (date, datetime)):
+            return o.isoformat()
+        elif isinstance(o, (np.int64, np.int32)):
+            return int(o)
+        elif isinstance(o, Enum):
+            return o.value
+        elif isinstance(o, set | Path) or path.is_cloud_path(o):
+            return str(o)
         else:
-            out = json.JSONEncoder.default(self, obj)
-
-        return out
+            return json.JSONEncoder.default(self, o)
 
 
-def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict:
+def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict[str, Any]:
     """
     Read a JSON file
 
@@ -260,7 +263,7 @@ def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict:
 
 
 @misc.strip_kwargs
-def save_json(json_dict: dict, output_json: AnyPathStrType, **kwargs) -> None:
+def save_json(json_dict: dict[str, Any], output_json: AnyPathStrType, **kwargs) -> None:
     """
     .. versionchanged:: 1.32.0
        The order of the function has changed. Please set json_dict in first!
@@ -318,7 +321,7 @@ class CustomYamlDumper(yaml.SafeDumper):
         self.add_multi_representer(Enum, _represent_enums)
 
 
-def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict:
+def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict[str, Any]:
     """
     Read a YAML file
 
@@ -346,7 +349,7 @@ def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict:
 
 
 @misc.strip_kwargs
-def save_yaml(yaml_dict: dict, output_yaml: AnyPathStrType, **kwargs) -> None:
+def save_yaml(yaml_dict: dict[str, Any], output_yaml: AnyPathStrType, **kwargs) -> None:
     """
     Save a YAML file
 
@@ -461,8 +464,8 @@ def extract_file(
     removal_version=Version("2.1.0"), details="Use 'archives.extract_files' instead."
 )
 def extract_files(
-    archives_list: list, output: AnyPathStrType, overwrite: bool = False
-) -> list:
+    archives_list: list[AnyPathStrType], output: AnyPathStrType, overwrite: bool = False
+) -> list[AnyPathType]:
     """
     Extract all archived files. Overwrites if specified.
 
@@ -476,7 +479,7 @@ def extract_files(
     details="Use 'archives.read_archived_file' instead.",
 )
 def read_archived_file(
-    archive_path: AnyPathStrType, regex: str, file_list: list = None
+    archive_path: AnyPathStrType, regex: str, file_list: list[str] | None = None
 ) -> bytes:
     """
     Read archived file (in bytes) from :code:`zip` or :code:`tar` archives.
@@ -491,7 +494,10 @@ def read_archived_file(
     details="Use 'archives.read_archived_xml' instead.",
 )
 def read_archived_xml(
-    archive_path: AnyPathStrType, regex: str = None, file_list: list = None, **kwargs
+    archive_path: AnyPathStrType,
+    regex: str,
+    file_list: list[str] | None = None,
+    **kwargs,
 ) -> etree._Element:
     """
     Read archived XML from :code:`zip` or :code:`tar` archives.
@@ -508,7 +514,7 @@ def read_archived_xml(
     details="Use 'archives.read_archived_html' instead.",
 )
 def read_archived_html(
-    archive_path: AnyPathStrType, regex: str, file_list: list = None
+    archive_path: AnyPathStrType, regex: str, file_list: list[str] | None = None
 ) -> html.HtmlElement:
     """
     Read archived HTML from :code:`zip` or :code:`tar` archives.
@@ -522,7 +528,9 @@ def read_archived_html(
     removal_version=Version("2.1.0"), details="Use 'archives.archive' instead."
 )
 def archive(
-    folder_path: AnyPathStrType, archive_path: AnyPathStrType, fmt: str = "zip"
+    folder_path: AnyPathStrType,
+    archive_path: AnyPathStrType,
+    fmt: Literal["zip", "tar", "gztar", "bztar", "xztar"] = "zip",
 ) -> AnyPathType:
     """
     Archives a folder recursively.
@@ -536,7 +544,7 @@ def archive(
     removal_version=Version("2.1.0"), details="Use 'archives.add_to_zip' instead."
 )
 def add_to_zip(
-    zip_path: AnyPathStrType, dirs_to_add: list | AnyPathStrType
+    zip_path: AnyPathStrType, dirs_to_add: list[AnyPathStrType] | AnyPathStrType
 ) -> AnyPathType:
     """
     Add folders to an already existing zip file (recursively).

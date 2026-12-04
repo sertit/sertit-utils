@@ -15,18 +15,22 @@
 # limitations under the License.
 """Tools for paths"""
 
+from __future__ import annotations
+
 import errno
 import logging
 import os
 import pprint
 import tempfile
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from packaging.version import Version
 
 from sertit import AnyPath, archives, misc
 from sertit.logs import SU_NAME, deprecation_warning
-from sertit.types import AnyPathStrType, AnyPathType
+
+if TYPE_CHECKING:
+    from sertit.types import AnyPathStrType, AnyPathType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -53,7 +57,7 @@ def get_root_path() -> AnyPathType:
     return AnyPath(os.path.abspath(os.sep))
 
 
-def listdir_abspath(directory: AnyPathStrType) -> list:
+def listdir_abspath(directory: AnyPathStrType) -> list[AnyPathType]:
     """
     Get absolute path of all files in the given directory.
 
@@ -157,7 +161,9 @@ def real_rel_path(raw_path: AnyPathStrType, start: AnyPathStrType) -> AnyPathTyp
     return rel_path
 
 
-def get_filename(file_path: AnyPathStrType, other_exts: list | str = None) -> str:
+def get_filename(
+    file_path: AnyPathStrType, other_exts: list[str] | str | None = None
+) -> str:
     """
     Get file name (without extension) from file path.
 
@@ -308,11 +314,11 @@ def get_ext(
 
 
 def find_files(
-    names: list | str,
-    root_paths: list | AnyPathStrType,
+    names: list[str] | str,
+    root_paths: list[AnyPathStrType] | AnyPathStrType,
     max_nof_files: int = -1,
     get_as_str: bool = False,
-) -> list | AnyPathType:
+) -> list[AnyPathType] | AnyPathType:
     """
     Returns matching files recursively from a list of root paths.
 
@@ -325,7 +331,7 @@ def find_files(
         get_as_str (bool): if only one file is found, it can be retrieved as a string instead of a list
 
     Returns:
-        list | AnyPathType: Matching file(s)
+        list[AnyPathType] | AnyPathType: Matching file(s)
 
     Example:
         >>> with tempfile.TemporaryDirectory() as tmp:
@@ -346,7 +352,7 @@ def find_files(
         ...     (isinstance(res, AnyPath), res.name)
         (True, 'huhu.txt')
     """
-    paths = []
+    paths: list[AnyPathType] = []
 
     # Transform to list
     if not isinstance(names, list):
@@ -377,7 +383,7 @@ def find_files(
 
     # Get str if needed
     if len(paths) == 1 and get_as_str:
-        paths = paths[0]
+        paths = paths[0]  # type: ignore[assignment] # ty: ignore[invalid-assignment]
 
     return paths
 
@@ -387,11 +393,11 @@ def find_files(
 def get_file_in_dir(
     directory: AnyPathStrType,
     pattern_str: str,
-    extension: str = None,
+    extension: str | None = None,
     filename_only: bool = False,
     get_list: bool = False,
     exact_name: bool = False,
-) -> list | AnyPathType:
+) -> list[AnyPathType] | AnyPathStrType:
     """
     Get one or all matching files (pattern + extension) from inside a directory.
 
@@ -409,7 +415,7 @@ def get_file_in_dir(
         exact_name (bool): Get the exact name (without adding :code:`*` before and after the given pattern)
 
     Returns:
-        list | AnyPathType: File
+        list[AnyPathType] | AnyPathStrType: File
 
     Example:
         >>> with tempfile.TemporaryDirectory() as tmp:
@@ -442,7 +448,7 @@ def get_file_in_dir(
         glob_pattern += extension
 
     # Search for the pattern in the directory
-    file_list = list(directory.glob(glob_pattern))
+    file_list: list[AnyPathType] = list(directory.glob(glob_pattern))
 
     if len(file_list) == 0:
         raise FileNotFoundError(
@@ -450,6 +456,7 @@ def get_file_in_dir(
         )
 
     # Return list, file path or file name
+    file: list[AnyPathType] | AnyPathStrType
     if get_list:
         file = file_list
     else:
@@ -553,7 +560,7 @@ def is_path(path: Any) -> bool:
     removal_version=Version("2.1.0"),
     details="Use 'archives.get_archived_file_list' instead.",
 )
-def get_archived_file_list(archive_path: AnyPathStrType) -> list:
+def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
     """
     Get the list of all the files contained in an archive.
     Only works with .zip and .tar files.
@@ -572,9 +579,9 @@ def get_archived_path(
     regex: str,
     as_list: bool = False,
     case_sensitive: bool = False,
-    file_list: list = None,
+    file_list: list[str] | None = None,
     **kwargs,
-) -> list | AnyPathType:
+) -> str | list[str]:
     """
     Get archived files path from inside the archive.
     Only works with .zip and .tar files.
@@ -599,9 +606,9 @@ def get_archived_rio_path(
     archive_path: AnyPathStrType,
     regex: str,
     as_list: bool = False,
-    file_list: list = None,
+    file_list: list[str] | None = None,
     **kwargs,
-) -> list | AnyPathType:
+) -> str | list[str]:
     """
     Get archived file path from inside the archive, to be read with rasterio.
 

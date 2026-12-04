@@ -15,17 +15,25 @@
 # limitations under the License.
 """Dask-related utilities (chunking, guarding, computation)."""
 
+from __future__ import annotations
+
 import contextlib
 import logging
 import os
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import wraps
+from typing import TYPE_CHECKING, Any
 
 import psutil
 import xarray as xr
 
 from sertit import logs, misc
-from sertit.types import AnyXrDataStructure
+
+if TYPE_CHECKING:
+    from dask.distributed import Client
+
+    from sertit.types import AnyXrDataStructure
 
 LOGGER = logging.getLogger(logs.SU_NAME)
 
@@ -46,6 +54,9 @@ Available keywords (case agnostic):
 def is_dask_installed() -> bool:
     """
     Is dask (with dask.distributed) installed?
+
+    Returns:
+        bool: True if dask and dask.distributed are installed
 
     Example:
         >>> is_dask_installed()
@@ -90,15 +101,15 @@ def get_client():
 
 @contextmanager
 def get_or_create_dask_client(
-    processes=False,
-    env_vars: dict | None = None,
+    processes: bool = False,
+    env_vars: dict[str, str] | None = None,
     *,
     # processes parameters
     available_ram_pct: float = 0.9,
     worker_mem: float = 16,
     threads_per_worker: int = 4,
     **kwargs,
-):
+) -> Generator[Client | None, None, None]:
     """
     Return the default Dask client, or create a local cluster and a linked client if none exists.
 
@@ -219,7 +230,8 @@ def is_chunked(array: AnyXrDataStructure) -> bool:
     Args:
         array (AnyXrDataStructure): Array to check
 
-    Returns: True if array is still chunked
+    Returns:
+        bool: True if the array is still chunked
 
     Example:
         >>> import numpy as np
@@ -248,7 +260,8 @@ def is_computed(array: AnyXrDataStructure) -> bool:
     Args:
         array (AnyXrDataStructure): Array to check
 
-    Returns: True if the array is computed
+    Returns:
+        bool: True if the array is computed
 
     Example:
         >>> import numpy as np
@@ -317,6 +330,7 @@ class _CountingScheduler:
         self.name = name
 
         # In case of debug, use the dask basic scheduler
+        self.get: Any
         if self.debug:
             import dask
 
@@ -344,7 +358,7 @@ class _CountingScheduler:
                 break
 
         # Raise or warn if too many computes have occurred
-        if self.total_computes > self.max_computes:
+        if self.total_computes > self.max_computes:  # ty: ignore[unsupported-operator]
             text = f"{self.name}: Too many computes. Total: {self.total_computes} > max: {self.max_computes}."
             if self.dont_raise:
                 LOGGER.warning(text)

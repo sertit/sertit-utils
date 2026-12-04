@@ -20,7 +20,7 @@ import logging
 import re
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sertit.logs import SU_NAME
 
@@ -123,8 +123,10 @@ def str_to_verbosity(verbosity_str: str) -> int:
 
 
 def str_to_list(
-    list_str: list | str, additional_separator: str = "", case: str = None
-) -> list:
+    list_str: list[str] | str,
+    additional_separator: str = "",
+    case: Literal["lower", "upper"] | None = None,
+) -> list[str]:
     """
     Convert a string to a list, splitting it on comma, semicolon and space separators.
 
@@ -234,10 +236,10 @@ def str_to_date(date_str: str | datetime, date_format: str = DATE_FORMAT) -> dat
 
 
 def str_to_list_of_dates(
-    date_str: list | str,
+    date_str: list[str] | str,
     date_format: str = DATE_FORMAT,
     additional_separator: str = "",
-) -> list:
+) -> list[datetime]:
     """
     Convert a string containing a list of dates to a list of :code:`datetime.datetime`.
 

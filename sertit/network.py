@@ -20,6 +20,7 @@ import os
 import time
 from collections.abc import Callable
 from random import Random
+from typing import Any
 
 from sertit.logs import SU_NAME
 
@@ -29,13 +30,13 @@ LOGGER = logging.getLogger(SU_NAME)
 # pylint: disable=R0913
 # Too many arguments (7/5) (too-many-arguments)
 def exponential_backoff(
-    network_request: Callable,
+    network_request: Callable[[], Any],
     wait_time_slot: float,
     increase_factor: float,
     max_wait: float,
     max_retries: int,
     desc: str,
-    random_state=None,
+    random_state: int | None = None,
 ) -> None:
     """
     Implementation of the standard Exponential Backoff algorithm (https://en.wikipedia.org/wiki/Exponential_backoff)

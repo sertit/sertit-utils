@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from functools import wraps
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from tqdm import tqdm
@@ -41,7 +42,9 @@ except ModuleNotFoundError as ex:  # pragma: no cover
 
 from sertit import misc, utils, vectors
 from sertit.logs import SU_NAME
-from sertit.types import AnyPolygonType
+
+if TYPE_CHECKING:
+    from sertit.types import AnyPolygonType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -77,7 +80,7 @@ def to_gdf(any_gpd_type: gpd.GeoDataFrame | gpd.GeoSeries) -> gpd.GeoDataFrame:
     return any_gpd_type
 
 
-def ensure_gdf(function: Callable) -> Callable:
+def ensure_gdf(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Ensure a GeoDataFrame as input (converts the GeoSeries into a GeoDataFrame and reads the paths)
 
@@ -126,7 +129,9 @@ def ensure_gdf(function: Callable) -> Callable:
     return wrapper
 
 
-def from_polygon_to_bounds(polygon: AnyPolygonType) -> (float, float, float, float):
+def from_polygon_to_bounds(
+    polygon: AnyPolygonType,
+) -> tuple[float, float, float, float]:
     """
     Convert a :code:`shapely` polygon (or multipolygon) to its bounds,
     sorted as :code:`left, bottom, right, top`.
@@ -198,7 +203,7 @@ def get_wider_exterior(vector: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         >>> (len(wider), float(wider.area.iloc[0]))
         (1, 100.0)
     """
-    vector = vector.explode(index_parts=True)
+    vector = vector.explode(index_parts=True)  # ty: ignore[invalid-assignment]
 
     # Get the footprint max (discard small holes stored in other polygons)
     wider = vector[vector.area == np.max(vector.area)]
@@ -328,7 +333,7 @@ def simplify_footprint(
 
         return value
 
-    footprint = footprint.explode(index_parts=True)
+    footprint = footprint.explode(index_parts=True)  # ty: ignore[invalid-assignment]
     footprint.geometry = footprint.geometry.apply(simplify_geom)
 
     return footprint
@@ -336,7 +341,7 @@ def simplify_footprint(
 
 @ensure_gdf
 def fill_polygon_holes(
-    gpd_results: gpd.GeoDataFrame, threshold: float = None
+    gpd_results: gpd.GeoDataFrame, threshold: float | None = None
 ) -> gpd.GeoDataFrame:
     """
     Fill holes over a given threshold on the hole area (in meters) for all polygons of a GeoDataFrame.
@@ -358,7 +363,7 @@ def fill_polygon_holes(
         0
     """
 
-    def _fill_polygon(polygon: Polygon, threshold: float = None):
+    def _fill_polygon(polygon: Polygon, threshold: float | None = None):
         """
         Function used in apply in fill_polygon_holes
         """
@@ -424,7 +429,8 @@ def line_merge(lines: gpd.GeoDataFrame, **kwargs) -> gpd.GeoDataFrame:
     """
     # Options shapely's ufunc doesn't accept are handled by 'strip_kwargs'
     merge_lines = shapely.line_merge(lines.dissolve().geometry.values, **kwargs)
-    return gpd.GeoDataFrame(geometry=merge_lines, crs=lines.crs).explode(
+    gdf = gpd.GeoDataFrame(geometry=merge_lines, crs=lines.crs)
+    return gdf.explode(  # ty: ignore[invalid-explicit-return]
         ignore_index=True
     )
 
@@ -480,7 +486,9 @@ def split(polygons: gpd.GeoDataFrame, splitter: gpd.GeoDataFrame):
 
 
 def intersects(
-    input: gpd.GeoDataFrame, other: gpd.GeoDataFrame, buffer_on_input: float = None
+    input: gpd.GeoDataFrame,
+    other: gpd.GeoDataFrame,
+    buffer_on_input: float | None = None,
 ) -> gpd.GeoDataFrame:
     """
     Select the polygons of the input GeoDataFrame that intersects the other one and return them.
@@ -564,11 +572,11 @@ def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFr
 def nearest_neighbors(
     src_gdf: gpd.GeoDataFrame,
     candidates_gdf: gpd.GeoDataFrame,
-    method: str,
-    k_neighbors: int = None,
-    radius: float = None,
+    method: Literal["k_neighbors", "radius"],
+    k_neighbors: int | None = None,
+    radius: float | None = None,
     **kwargs,
-) -> (np.ndarray, np.ndarray):
+) -> tuple[np.ndarray, np.ndarray]:
     """
     For each point in src_gdf, find the closest point in candidates_gdf and return them
     with their distances (in the CRS coordinates).
@@ -616,10 +624,16 @@ def nearest_neighbors(
     # closest ==> index in right_gdf that corresponds to the closest point
     # dist ==> distance between the nearest neighbors (in the crs coordinates)
     if method == "k_neighbors":
+        assert k_neighbors is not None, (
+            "You need to specify a 'k_neighbors' value if the chosen method is 'k_neighbors'."
+        )
         closest_samples, distances = _get_k_nearest(
             src_points=src, candidates=candidates, k_neighbors=k_neighbors, **kwargs
         )
     else:
+        assert radius is not None, (
+            "You need to specify a 'radius' value if the chosen method is 'radius'."
+        )
         closest_samples, distances = _get_radius_nearest(
             src_points=src, candidates=candidates, radius=radius, **kwargs
         )
@@ -628,13 +642,18 @@ def nearest_neighbors(
 
 
 @utils.requires(("sklearn", "nearest_neighbors"))
-def _get_k_nearest(src_points: list, candidates: list, k_neighbors: int, **kwargs):
+def _get_k_nearest(
+    src_points: list[tuple[float, float]],
+    candidates: list[tuple[float, float]],
+    k_neighbors: int,
+    **kwargs,
+) -> tuple[np.ndarray, np.ndarray]:
     """
     For each point in src_gdf, find the nearest k points in candidates_gdf and return them with their distance.
 
     Args:
-        src_points (list): Source points
-        candidates (list): Candidate points
+        src_points (list[tuple[float, float]]): Source points
+        candidates (list[tuple[float, float]]): Candidate points
         k_neighbors (int): Number of neighbors to be looked for
         **kwargs: Other arguments passed to :code:`sklearn.BallTree.query`
             Arguments it doesn't accept are warned and dropped
@@ -659,14 +678,17 @@ def _get_k_nearest(src_points: list, candidates: list, k_neighbors: int, **kwarg
 
 @utils.requires(("sklearn", "nearest_neighbors"))
 def _get_radius_nearest(
-    src_points: list, candidates: list, radius: float, **kwargs
-) -> (np.ndarray, np.ndarray):
+    src_points: list[tuple[float, float]],
+    candidates: list[tuple[float, float]],
+    radius: float,
+    **kwargs,
+) -> tuple[np.ndarray, np.ndarray]:
     """
     For each point in src_gdf, find the points in candidates_gdf inside the given radius and return them with their distance.
 
     Args:
-        src_points (list): Source points
-        candidates (list): Candidate points
+        src_points (list[tuple[float, float]]): Source points
+        candidates (list[tuple[float, float]]): Candidate points
         radius (float): Radius for the search
         **kwargs: Other arguments passed to :code:`sklearn.BallTree.query_radius`
             Arguments it doesn't accept are warned and dropped
@@ -696,6 +718,12 @@ def force_2d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
     Have the :code:`force_2d` function even with :code:`geopandas < 1.0.0`
 
+    Args:
+        vect (gpd.GeoDataFrame): GeoDataFrame to convert to 2D
+
+    Returns:
+        gpd.GeoDataFrame: GeoDataFrame with 2D geometries
+
     Example:
         >>> from shapely import Point
         >>> vect = gpd.GeoDataFrame(geometry=[Point(0, 0, 0)], crs="EPSG:4326")
@@ -714,6 +742,12 @@ def force_2d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 def force_3d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
     Have the :code:`force_3d` function even with :code:`geopandas < 1.0.0`
+
+    Args:
+        vect (gpd.GeoDataFrame): GeoDataFrame to convert to 3D
+
+    Returns:
+        gpd.GeoDataFrame: GeoDataFrame with 3D geometries
 
     Example:
         >>> from shapely import Point

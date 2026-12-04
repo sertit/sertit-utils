@@ -69,12 +69,14 @@ from sertit.types import (
     AnyPathStrType,
     AnyPathType,
     AnyRasterType,
+    AnyRioDatasetType,
     AnyVectorType,
 )
 
 np.seterr(divide="ignore", invalid="ignore")
 
-MAX_CORES = os.cpu_count() - 2
+_cpu_count = os.cpu_count()
+MAX_CORES = _cpu_count - 2 if _cpu_count is not None else 0
 PATH_ARR_DS = AnyRasterType
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -95,12 +97,12 @@ FLOAT_NODATA = -9999
 """ :code:`float` nodata """
 
 
-def get_nodata_value_from_dtype(dtype) -> float:
+def get_nodata_value_from_dtype(dtype: str | np.dtype | type) -> float:
     """
     Get default nodata value from any given dtype.
 
     Args:
-        dtype: Dtype for the wanted nodata. Best if numpy's dtype.
+        dtype (str | np.dtype | type): Dtype for the wanted nodata. Best if numpy's dtype.
 
     Returns:
         float: Nodata value
@@ -166,7 +168,7 @@ def bigtiff_value(arr: Any) -> str:
     return bigtiff
 
 
-def any_raster_to_rio_ds(function: Callable) -> Callable:
+def any_raster_to_rio_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Allows a function to ingest AnyRasterType and convert it into a rasterio.DatasetReader:
 
@@ -277,11 +279,11 @@ def any_raster_to_rio_ds(function: Callable) -> Callable:
 
 @any_raster_to_rio_ds
 def get_new_shape(
-    ds: AnyRasterType,
-    resolution: tuple | list | float,
-    size: tuple | list,
-    window: Window = None,
-) -> (int, int, bool):
+    ds: AnyRioDatasetType,
+    resolution: float | tuple[float | None, float | None] | list[float | None] | None,
+    size: tuple[int, int] | list[int] | None,
+    window: Window | None = None,
+) -> tuple[int, int, bool]:
     """
     Get the new shape (height, width) of a resampled raster.
 
@@ -289,8 +291,8 @@ def get_new_shape(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        resolution (tuple | list | float): Resolution of the wanted band, in dataset resolution unit (X, Y)
-        size (tuple | list): Size of the array (width, height). Not used if resolution is provided.
+        resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in dataset resolution unit (X, Y)
+        size (tuple[int, int] | list[int] | None): Size of the array (width, height). Not used if resolution is provided.
         window (Window): Window to be read
 
     Returns:
@@ -313,7 +315,7 @@ def get_new_shape(
     # By default, do a resampling
     do_resampling = True
 
-    def _get_new_dim(dim: int, res_old: float, res_new: float) -> (int, bool):
+    def _get_new_dim(dim: int, res_old: float, res_new: float) -> tuple[int, bool]:
         """
         Get the new dimension in pixels
         Args:
@@ -378,7 +380,7 @@ def get_new_shape(
     return new_height, new_width, do_resampling
 
 
-def update_meta(arr: AnyNumpyArray, meta: dict) -> dict:
+def update_meta(arr: AnyNumpyArray, meta: dict[str, Any]) -> dict[str, Any]:
     """
     Basic metadata update from a numpy array. Updates everything that we can find in the array:
 
@@ -393,10 +395,10 @@ def update_meta(arr: AnyNumpyArray, meta: dict) -> dict:
 
     Args:
         arr (AnyNumpyArray): Array from which to update the metadata
-        meta (dict): Metadata to update
+        meta (dict[str, Any]): Metadata to update
 
     Returns:
-        dict: Updated metadata
+        dict[str, Any]: Updated metadata
 
     Example:
         >>> meta = {"driver": "GTiff", "dtype": "float32", "nodata": None,
@@ -478,13 +480,13 @@ def get_data_mask(
 @any_raster_to_rio_ds
 @misc.strip_kwargs
 def rasterize(
-    ds: AnyRasterType,
+    ds: AnyRioDatasetType,
     vector: AnyVectorType,
-    value_field: str = None,
+    value_field: str | None = None,
     default_nodata: int = 0,
     default_value: int = 1,
     **kwargs,
-) -> tuple[np.ma.masked_array, dict]:
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
     Rasterize a vector into raster format.
 
@@ -588,8 +590,8 @@ def rasterize(
 
 @any_raster_to_rio_ds
 def _vectorize(
-    ds: AnyRasterType,
-    values: None | int | list = None,
+    ds: AnyRioDatasetType,
+    values: int | list[Any] | None = None,
     keep_values: bool = True,
     dissolve: bool = False,
     get_nodata: bool = False,
@@ -611,7 +613,7 @@ def _vectorize(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        values (None | int | list): Get only the polygons concerning this/these particular values
+        values (int | list[Any] | None): Get only the polygons concerning this/these particular values
         keep_values (bool): Keep the passed values. If False, discard them and keep the others.
         dissolve (bool): Dissolve all the polygons into one. Only used when :code:`values` is given.
         get_nodata (bool): Get nodata vector (raster values are set to 0, nodata values are the other ones)
@@ -666,8 +668,8 @@ def _vectorize(
 
 @any_raster_to_rio_ds
 def vectorize(
-    ds: AnyRasterType,
-    values: None | int | list = None,
+    ds: AnyRioDatasetType,
+    values: int | list[Any] | None = None,
     keep_values: bool = True,
     dissolve: bool = False,
     default_nodata: int = 0,
@@ -685,7 +687,7 @@ def vectorize(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        values (None | int | list): Get only the polygons concerning this/these particular values
+        values (int | list[Any] | None): Get only the polygons concerning this/these particular values
         keep_values (bool): Keep the passed values. If False, discard them and keep the others.
         dissolve (bool): Dissolve all the polygons into one. Only used when :code:`values` is given.
         default_nodata (int): Default nodata value used when the raster has no nodata
@@ -725,7 +727,9 @@ def vectorize(
 
 
 @any_raster_to_rio_ds
-def get_valid_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoDataFrame:
+def get_valid_vector(
+    ds: AnyRioDatasetType, default_nodata: int = 0
+) -> gpd.GeoDataFrame:
     """
     Get the valid data of a raster as a vector.
 
@@ -768,7 +772,9 @@ def get_valid_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoDataF
 
 
 @any_raster_to_rio_ds
-def get_nodata_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoDataFrame:
+def get_nodata_vector(
+    ds: AnyRioDatasetType, default_nodata: int = 0
+) -> gpd.GeoDataFrame:
     """
     Get the nodata pixels of a raster as a vector.
 
@@ -812,12 +818,12 @@ def get_nodata_vector(ds: AnyRasterType, default_nodata: int = 0) -> gpd.GeoData
 
 @any_raster_to_rio_ds
 def _mask(
-    ds: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
+    ds: AnyRioDatasetType,
+    shapes: gpd.GeoDataFrame | gpd.GeoSeries | BaseGeometry | list[BaseGeometry],
     nodata: int | None = None,
     do_crop: bool = False,
     **kwargs,
-) -> (np.ma.masked_array, dict):
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
     Overload of rasterio mask function in order to create a masked_array.
 
@@ -827,7 +833,7 @@ def _mask(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         nodata (int): Nodata value. If not set, use the ds.nodata. If it doesn't exist, set it to 0.
         do_crop (bool): Whether to crop the raster to the extent of the shapes. Default is False.
@@ -856,7 +862,7 @@ def _mask(
 
     # Create masked array
     nodata_mask = np.where(msk == nodata, 1, 0).astype(np.uint8)
-    mask_array = np.ma.masked_array(msk, nodata_mask, fill_value=nodata)
+    mask_array = np.ma.masked_array(msk, nodata_mask, fill_value=nodata)  # type: ignore[arg-type,union-attr] # ty: ignore[no-matching-overload]
 
     # Update meta
     out_meta = update_meta(mask_array, ds.meta)
@@ -868,11 +874,11 @@ def _mask(
 @any_raster_to_rio_ds
 @misc.strip_kwargs
 def mask(
-    ds: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
+    ds: AnyRioDatasetType,
+    shapes: gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry],
     nodata: int | None = None,
     **kwargs,
-) -> (np.ma.masked_array, dict):
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
     Masking a dataset:
     setting nodata outside of the given shapes, but without cropping the raster to the shapes extent.
@@ -884,7 +890,7 @@ def mask(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         nodata (int): Nodata value. If not set, use the ds.nodata. If it doesn't exist, set it to 0.
         **kwargs: Other rasterio.mask options
@@ -925,11 +931,11 @@ def mask(
 @any_raster_to_rio_ds
 @misc.strip_kwargs
 def crop(
-    ds: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
+    ds: AnyRioDatasetType,
+    shapes: gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry],
     nodata: int | None = None,
     **kwargs,
-) -> (np.ma.masked_array, dict):
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
     Cropping a dataset:
     setting nodata outside of the given shapes AND cropping the raster to the shapes extent.
@@ -943,7 +949,7 @@ def crop(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         nodata (int): Nodata value. If not set, use the ds.nodata. If it doesn't exist, set it to 0.
         **kwargs: Other rasterio.mask options
@@ -980,7 +986,7 @@ def crop(
 
 
 @any_raster_to_rio_ds
-def get_window(ds: AnyRasterType, window: Any):
+def get_window(ds: AnyRioDatasetType, window: Any):
     """
     Get a window from any type of input
 
@@ -1055,14 +1061,17 @@ def _get_col_row_window(window: Any, crs, transform):
 @any_raster_to_rio_ds
 @misc.strip_kwargs
 def read(
-    ds: AnyRasterType,
-    resolution: tuple | list | float = None,
-    size: tuple | list = None,
-    window: Any = None,
+    ds: AnyRioDatasetType,
+    resolution: float
+    | tuple[float | None, float | None]
+    | list[float | None]
+    | None = None,
+    size: tuple[int, int] | list[int] | None = None,
+    window: Any | None = None,
     resampling: Resampling = Resampling.nearest,
     masked: bool = True,
     **kwargs,
-) -> (np.ma.masked_array, dict):
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
     Read a raster dataset from a :code:`rasterio.Dataset` or a path.
 
@@ -1076,8 +1085,8 @@ def read(
 
     Args:
         ds (AnyRasterType): Path to the raster, its dataset, its :code:`xarray` or a tuple containing its array and metadata
-        resolution (tuple | list | float): Resolution of the wanted band, in dataset resolution unit (X, Y)
-        size (tuple | list): Size of the array (width, height). Not used if resolution is provided.
+        resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in dataset resolution unit (X, Y)
+        size (tuple[int, int] | list[int] | None): Size of the array (width, height). Not used if resolution is provided.
         window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoDataFrame, Iterable, rasterio.Window...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             For pixel, please provide a rasterio.Window directly.
@@ -1120,6 +1129,7 @@ def read(
     new_height, new_width, _ = get_new_shape(ds, resolution, size, window)
 
     # Manage out_shape
+    out_shape: Any
     if "indexes" in kwargs:
         if isinstance(kwargs["indexes"], int):
             out_shape = (new_height, new_width)
@@ -1167,10 +1177,10 @@ def read(
 
 
 def write(
-    raster: AnyRasterType,
-    meta: dict,
-    output_path: AnyPathStrType = None,
-    tags: dict = None,
+    raster: AnyNumpyArray,
+    meta: dict[str, Any],
+    output_path: AnyPathStrType | None = None,
+    tags: dict[str, Any] | None = None,
     **kwargs,
 ) -> None:
     """
@@ -1181,9 +1191,10 @@ def write(
     The file will be compressed if the raster is a mask (saved as uint8)
 
     Args:
-        raster (AnyRasterType): Raster to save on disk
+        raster (AnyNumpyArray): Raster to save on disk
+        meta (dict[str, Any]): Metadata to save with the raster (updated with the raster's information)
         output_path (AnyPathStrType): Path where to save it (directories should be existing)
-        tags (dict): Tags to write to the GeoTiff
+        tags (dict[str, Any]): Tags to write to the GeoTiff
         **kwargs: Overloading metadata, i.e. :code:`nodata=255`.
             Passed as creation options to :code:`rasterio.open` (GDAL,
             which will warn about the ones it doesn't support)
@@ -1275,19 +1286,19 @@ def write(
 
 
 def collocate(
-    reference_meta: dict,
+    reference_meta: dict[str, Any],
     other_arr: AnyNumpyArray,
-    other_meta: dict,
+    other_meta: dict[str, Any],
     resampling: Resampling = Resampling.nearest,
-) -> (AnyNumpyArray, dict):
+) -> tuple[AnyNumpyArray, dict[str, Any]]:
     """
     Collocate two georeferenced arrays:
     forces the *other* raster to be exactly georeferenced onto the *reference* raster by reprojection.
 
     Args:
-        reference_meta (dict): Reference metadata
+        reference_meta (dict[str, Any]): Reference metadata
         other_arr (np.ma.masked_array): Other array to be collocated
-        other_meta (dict): Other metadata
+        other_meta (dict[str, Any]): Other metadata
         resampling (Resampling): Resampling method
 
     Returns:
@@ -1356,10 +1367,10 @@ def collocate(
 
 def sieve(
     array: AnyNumpyArray,
-    out_meta: dict,
+    out_meta: dict[str, Any],
     sieve_thresh: int,
     connectivity: int = 4,
-) -> (AnyNumpyArray, dict):
+) -> tuple[AnyNumpyArray, dict[str, Any]]:
     """
     Sieve a classified raster, overloading the rasterio function with rasters shaped like (1, h, w).
 
@@ -1367,7 +1378,7 @@ def sieve(
 
     Args:
         array (AnyNumpyArray): Array to sieve
-        out_meta (dict): Metadata to update
+        out_meta (dict[str, Any]): Metadata to update
         sieve_thresh (int): Sieving threshold in pixels
         connectivity (int): Connectivity, either 4 or 8
 
@@ -1418,7 +1429,7 @@ def sieve(
 
 def get_dim_img_path(
     dim_path: AnyPathStrType, img_name: str = "*", get_list: bool = False
-) -> list | AnyPathType:
+) -> list[AnyPathType] | AnyPathStrType:
     """
     Get the image path (:code:`.img`) from a :code:`BEAM-DIMAP` data.
 
@@ -1430,7 +1441,7 @@ def get_dim_img_path(
         get_list (bool): If True, return the list of all matching .img files
 
     Returns:
-        list | AnyPathType: .img file (or list of .img files if :code:`get_list` is True)
+        list[AnyPathType] | AnyPathStrType: .img file (or list of .img files if :code:`get_list` is True)
 
     Example:
         >>> with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1457,7 +1468,7 @@ def get_dim_img_path(
 
 
 @any_raster_to_rio_ds
-def get_extent(ds: AnyRasterType) -> gpd.GeoDataFrame:
+def get_extent(ds: AnyRioDatasetType) -> gpd.GeoDataFrame:
     """
     Get the extent of a raster as a :code:`geopandas.GeoDataFrame`.
 
@@ -1491,7 +1502,7 @@ def get_extent(ds: AnyRasterType) -> gpd.GeoDataFrame:
 
 
 @any_raster_to_rio_ds
-def get_footprint(ds: AnyRasterType) -> gpd.GeoDataFrame:
+def get_footprint(ds: AnyRioDatasetType) -> gpd.GeoDataFrame:
     """
     Get the real footprint of the product, excluding the nodata pixels
     (i.e. the valid extent, *emprise utile* in French)
@@ -1529,7 +1540,7 @@ def get_footprint(ds: AnyRasterType) -> gpd.GeoDataFrame:
 
 
 def merge_vrt(
-    paths: list,
+    paths: list[AnyPathStrType],
     merged_path: AnyPathStrType,
     abs_path: bool = False,
     **kwargs,
@@ -1544,7 +1555,7 @@ def merge_vrt(
     The VRTs are written with relative paths.
 
     Args:
-        paths (list): Paths of the rasters to be merged, with the same CRS
+        paths (list[AnyPathStrType]): Paths of the rasters to be merged, with the same CRS
         merged_path (AnyPathStrType): Path to the merged raster
         abs_path (bool): If True, the VRT uses absolute paths; otherwise, relative paths (default)
         **kwargs: Other :code:`gdalbuildvrt` arguments (dashed CLI options, i.e. :code:`{"-srcnodata": "255"}`)
@@ -1579,7 +1590,7 @@ def merge_vrt(
         crs_path = AnyPath(crs_path)
         # Download file if VRT is needed
         if path.is_cloud_path(crs_path):
-            crs_path = crs_path.download_to(merged_path.parent)
+            crs_path = crs_path.download_to(merged_path.parent)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
 
         with rasterio.open(str(crs_path)) as src:
             if first_crs is None:
@@ -1606,7 +1617,7 @@ def merge_vrt(
                             xml.update_txt(
                                 vrt_root,
                                 "SourceDataset",
-                                crs_path.relative_to(merged_path.parent),
+                                crs_path.relative_to(merged_path.parent),  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
                             )
                             xml.write(vrt_root, new_crs_path)
                         except ValueError as ex:  # pragma: no cover
@@ -1656,7 +1667,7 @@ def merge_vrt(
             tmp_file = os.path.join(tmp_dir, "list.txt")
             with open(tmp_file, "w+") as f:
                 for p in paths:
-                    p = p.replace('"', "")
+                    p = str(p).replace('"', "")
                     f.write(f"{p}\n")
 
             vrt_cmd = [
@@ -1670,7 +1681,9 @@ def merge_vrt(
             misc.run_cli(vrt_cmd, cwd=vrt_root)
 
 
-def merge_gtiff(paths: list, merged_path: AnyPathStrType, **kwargs) -> None:
+def merge_gtiff(
+    paths: list[AnyPathStrType], merged_path: AnyPathStrType, **kwargs
+) -> None:
     """
     Merge rasters as a GeoTiff.
 
@@ -1682,7 +1695,7 @@ def merge_gtiff(paths: list, merged_path: AnyPathStrType, **kwargs) -> None:
     For example, to modify the merging method, you can pass :code:`method="max"`
 
     Args:
-        paths (list): Paths of the rasters to be merged, with the same CRS
+        paths (list[AnyPathStrType]): Paths of the rasters to be merged, with the same CRS
         merged_path (AnyPathStrType): Path to the merged raster
         **kwargs: Other :code:`rasterio.merge` arguments
             More info `here <https://rasterio.readthedocs.io/en/latest/api/rasterio.merge.html#rasterio.merge.merge>`_
@@ -1811,18 +1824,20 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
     return unpacked
 
 
-def read_bit_array(bit_mask: np.ndarray, bit_id: int | list) -> np.ndarray | list:
+def read_bit_array(
+    bit_mask: np.ndarray, bit_id: int | list[int]
+) -> np.ndarray | list[np.ndarray]:
     """
     Read bit arrays as a succession of binary masks
     (i.e. read a slice of the bit mask, slice number :code:`bit_id`)
 
     Args:
         bit_mask (np.ndarray): Bit array to read
-        bit_id (int | list): Bit ID of the slice to be read
+        bit_id (int | list[int]): Bit ID of the slice to be read
           Example: read the bit 0 of the mask as a cloud mask (Theia)
 
     Returns:
-        np.ndarray | list: Binary mask or list of binary masks if a list of bit_id is given
+        np.ndarray | list[np.ndarray]: Binary mask or list of binary masks if a list of bit_id is given
 
     Example:
         >>> bit_array = np.array([[1, 1, 3], [4, 2, 0], [4, 3, 2]], dtype="uint8")
@@ -1839,6 +1854,7 @@ def read_bit_array(bit_mask: np.ndarray, bit_id: int | list) -> np.ndarray | lis
     msk = unpackbits(bit_mask, nof_bits)
 
     # Only keep the bit number bit_id and reshape the vector
+    bit_arr: np.ndarray | list[np.ndarray]
     if isinstance(bit_id, list):
         bit_arr = [msk[..., bid] for bid in bit_id]
     else:
@@ -1849,8 +1865,8 @@ def read_bit_array(bit_mask: np.ndarray, bit_id: int | list) -> np.ndarray | lis
 
 @any_raster_to_rio_ds
 def hillshade(
-    ds: AnyRasterType, azimuth: float = 315, zenith: float = 45
-) -> (np.ma.masked_array, dict):
+    ds: AnyRioDatasetType, azimuth: float = 315, zenith: float = 45
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
      Compute the hillshade of a DEM from an azimuth and zenith angle (in degrees).
 
@@ -1929,10 +1945,10 @@ def hillshade(
 
 @any_raster_to_rio_ds
 def slope(
-    ds: AnyRasterType,
+    ds: AnyRioDatasetType,
     in_pct: bool = False,
     in_rad: bool = False,
-) -> (np.ma.masked_array, dict):
+) -> tuple[np.ma.masked_array, dict[str, Any]]:
     """
      Compute the slope of a DEM (in degrees).
 
@@ -2005,21 +2021,21 @@ def slope(
 
 
 def reproject_match(
-    dst_meta: dict,
+    dst_meta: dict[str, Any],
     src_arr: AnyNumpyArray,
-    src_meta: dict,
+    src_meta: dict[str, Any],
     resampling: Resampling = Resampling.nearest,
     **kwargs,
-) -> (AnyNumpyArray, dict):
+) -> tuple[AnyNumpyArray, dict[str, Any]]:
     """
     Reproject a raster to match the resolution, projection, and region of another raster.
 
     Matches the behavior of :code:`rioxarray.reproject_match`.
 
     Args:
-        dst_meta (dict): Destination metadata
+        dst_meta (dict[str, Any]): Destination metadata
         src_arr (AnyNumpyArray): Source raster's array
-        src_meta (dict): Source metadata
+        src_meta (dict[str, Any]): Source metadata
         resampling (Resampling): Resampling method
         **kwargs: Other arguments passed to :code:`rasterio.warp.reproject`
             Options the warp engine doesn't support are warned by GDAL

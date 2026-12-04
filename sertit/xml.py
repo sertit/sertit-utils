@@ -84,7 +84,7 @@ def read(xml_path: AnyPathStrType) -> _Element:
 
 
 def read_archive(
-    path: AnyPathStrType, regex: str = None, file_list: list = None
+    path: AnyPathStrType, regex: str | None = None, file_list: list[str] | None = None
 ) -> _Element:
     """
     Read an XML file from inside an archive (zip or tar).
@@ -223,7 +223,7 @@ def update_txt(xml: _Element, field: str, value: Any) -> None:
         pass
 
 
-def update_txt_fct(xml: _Element, field: str, fct: Callable) -> None:
+def update_txt_fct(xml: _Element, field: str, fct: Callable[..., Any]) -> None:
     """
     Update in place the text of a field by applying a function to the value of the given field
 
@@ -247,7 +247,7 @@ def update_txt_fct(xml: _Element, field: str, fct: Callable) -> None:
         pass
 
 
-def convert_to_xml(src_ds: Any, attributes: list) -> _Element:
+def convert_to_xml(src_ds: Any, attributes: list[str]) -> _Element:
     """
     Convert a dataset containing the given attributes (e.g. a netCDF dataset)
     to a :code:`lxml _Element`.
@@ -292,7 +292,9 @@ def convert_to_xml(src_ds: Any, attributes: list) -> _Element:
     return xml_el
 
 
-def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
+def dict_to_xml(
+    dict_to_cv: dict[str, Any], attributes: list[str] | None = None
+) -> _Element:
     """
     Convert a dict containing the given attributes to a :code:`lxml _Element`.
 
@@ -318,7 +320,7 @@ def dict_to_xml(dict_to_cv: dict, attributes: list = None) -> _Element:
     global_attr = []
 
     if attributes is None:
-        attributes = dict_to_cv.keys()
+        attributes = list(dict_to_cv.keys())
 
     for attr in attributes:
         val = dict_to_cv.get(attr)

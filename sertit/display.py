@@ -17,9 +17,14 @@
 Display tools
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-from sertit.types import AnyNumpyArray
+if TYPE_CHECKING:
+    from sertit.types import AnyNumpyArray
 
 
 def scale(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
@@ -54,6 +59,8 @@ def scale(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
         f_arr[masked_idx] = np.nan
 
     true_shape = f_arr.shape
+    mins: np.ndarray | np.floating
+    maxs: np.ndarray | np.floating
     if len(true_shape) == 2:
         # Get min max through percentiles
         mins = np.nanpercentile(f_arr, perc)
@@ -84,7 +91,7 @@ def scale(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
     # Set back masked values
     if masked_idx:
         f_arr[masked_idx] = array.data[masked_idx]
-        f_arr = np.ma.masked_array(f_arr, mask=array.mask, fill_value=array.fill_value)
+        f_arr = np.ma.masked_array(f_arr, mask=array.mask, fill_value=array.fill_value)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
 
     return f_arr
 

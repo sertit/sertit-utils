@@ -50,10 +50,12 @@ def _compare_str_containing_version(str1: str, str2: str) -> int:
 
     match_pattern = r"\d+\.\d+\.?\d+?"
     v1 = Version.parse(
-        re.search(match_pattern, str1).group(), optional_minor_and_patch=True
+        re.search(match_pattern, str1).group(),  # type: ignore[union-attr] # ty: ignore[missing-union-attribute]
+        optional_minor_and_patch=True,
     )
     v2 = Version.parse(
-        re.search(match_pattern, str2).group(), optional_minor_and_patch=True
+        re.search(match_pattern, str2).group(),  # type: ignore[union-attr] # ty: ignore[missing-union-attribute]
+        optional_minor_and_patch=True,
     )
     if v1 == v2:
         return 0

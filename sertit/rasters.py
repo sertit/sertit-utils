@@ -30,7 +30,7 @@ import logging
 from collections.abc import Callable
 from functools import wraps
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import xarray as xr
@@ -79,15 +79,15 @@ from sertit.types import (
     AnyPathStrType,
     AnyPathType,
     AnyRasterType,
+    AnyRioDatasetType,
     AnyVectorType,
     AnyXrDataStructure,
     is_iterable,
 )
 from sertit.vectors import EPSG_4326
 
-MAX_CORES = perf.MAX_CORES
-PATH_XARR_DS = AnyRasterType
-LOGGER = logging.getLogger(logs.SU_NAME)
+MAX_CORES: Final[int] = perf.MAX_CORES
+LOGGER: Final[logging.Logger] = logging.getLogger(logs.SU_NAME)
 
 # NODATAs
 UINT8_NODATA = rasters_rio.UINT8_NODATA
@@ -108,12 +108,12 @@ DEG_2_RAD = rasters_rio.DEG_2_RAD
 # https://wiki.openstreetmap.org/wiki/Precision_of_coordinates#Precision_of_latitudes
 
 
-def get_nodata_value_from_dtype(dtype) -> float:
+def get_nodata_value_from_dtype(dtype: str | np.dtype | type) -> float:
     """
     Get default nodata value from any given dtype.
 
     Args:
-        dtype: Dtype for the wanted nodata. Best if numpy's dtype.
+        dtype (str | np.dtype | type): Dtype for the wanted nodata. Best if numpy's dtype.
 
     Returns:
         float: Nodata value
@@ -134,7 +134,7 @@ def get_nodata_value_from_dtype(dtype) -> float:
     return rasters_rio.get_nodata_value_from_dtype(dtype)
 
 
-def any_raster_to_xr_ds(function: Callable) -> Callable:
+def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Allows a function to ingest AnyRasterType and convert it into a xr.DataArray:
 
@@ -219,11 +219,11 @@ def any_raster_to_xr_ds(function: Callable) -> Callable:
 def rasterize(
     xda: xr.DataArray,
     vector: AnyVectorType,
-    value_field: str = None,
+    value_field: str | None = None,
     default_nodata: int = 0,
     default_value: int = 1,
-    name: str = None,
-    **kwargs,
+    name: str | None = None,
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Rasterize a vector onto a raster, following the raster's extent, resolution and CRS.
@@ -302,8 +302,8 @@ def _works_on_xds(function):
 @any_raster_to_xr_ds
 @_works_on_xds
 def vectorize(
-    xda: AnyRasterType,
-    values: None | int | tuple = None,
+    xda: xr.DataArray,
+    values: int | list[Any] | tuple[int, int] | None = None,
     keep_values: bool = True,
     dissolve: bool = False,
     default_nodata: int = 0,
@@ -322,7 +322,7 @@ def vectorize(
 
     Args:
         xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        values (None | int | tuple): A number, a list or one-dimensional array of discrete values, a two-number tuple
+        values (int | list[Any] | tuple[int, int] | None): A number, a list or one-dimensional array of discrete values, a two-number tuple
             for an inclusive (minimum, maximum) range, or "None" (the default) for every valid value.
         keep_values (bool): If True, keep the given values; if False, discard them and keep the others.
         dissolve (bool): Dissolve all the polygons into one. Only used when :code:`values` is given.
@@ -337,6 +337,7 @@ def vectorize(
 
     # Handle all types of values
     # For now, geoutils doesn't handle a list of values
+    target_values: Any
     if values is not None:
         # We want to keep the values given as input
         if keep_values:
@@ -345,12 +346,12 @@ def vectorize(
         # We want to discard the values given as input
         else:
             if not is_iterable(values):
-                values = (values,)
+                values = (values,)  # type: ignore[assignment] # ty: ignore[invalid-assignment] (1-element tuple for the membership check below)
 
             target_values = [
                 i
                 for i in np.unique(xda.data)
-                if (i not in values) and (not np.isnan(i))
+                if (i not in values) and (not np.isnan(i))  # type: ignore[operator] # ty: ignore[unsupported-operator]
             ]
     else:
         target_values = "all"
@@ -371,7 +372,7 @@ def vectorize(
 
 @any_raster_to_xr_ds
 @_works_on_xds
-def get_valid_vector(xda: AnyRasterType, default_nodata: int = 0) -> gpd.GeoDataFrame:
+def get_valid_vector(xda: xr.DataArray, default_nodata: int = 0) -> gpd.GeoDataFrame:
     """
     Get the valid data of a raster, returned as a vector.
 
@@ -407,9 +408,9 @@ def get_valid_vector(xda: AnyRasterType, default_nodata: int = 0) -> gpd.GeoData
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
 def mask(
-    xda: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
-    **kwargs,
+    xda: AnyXrDataStructure,
+    shapes: gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry],
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Masking a dataset:
@@ -422,7 +423,7 @@ def mask(
 
     Args:
         xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used)
 
@@ -452,11 +453,11 @@ def mask(
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
 def paint(
-    xds: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
+    xds: xr.DataArray,
+    shapes: gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry],
     value: int,
     invert: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Painting a dataset: setting values inside the given shapes. To set outside the shape, set invert=True.
@@ -471,7 +472,7 @@ def paint(
 
     Args:
         xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         value (int): Value to set on the shapes.
         invert (bool): If invert is True, set value outside the shapes.
@@ -523,9 +524,9 @@ def paint(
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
 def crop(
-    xds: AnyRasterType,
-    shapes: gpd.GeoDataFrame | BaseGeometry | list,
-    **kwargs,
+    xds: AnyXrDataStructure,
+    shapes: gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry],
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Cropping a dataset:
@@ -536,7 +537,7 @@ def crop(
 
     Args:
         xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        shapes (gpd.GeoDataFrame | BaseGeometry | list): Shapes with the same CRS as the dataset
+        shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used)
 
@@ -563,7 +564,9 @@ def crop(
     return crop_xda
 
 
-def __read__any_raster_to_rio_ds(function: Callable) -> Callable:
+def __read__any_raster_to_rio_ds(
+    function: Callable[..., Any],
+) -> Callable[..., Any]:
     """
     Specific declination of rasters_rio.any_raster_to_rio_ds for this specific case, handling the xarray object differently.
 
@@ -656,9 +659,12 @@ def get_new_shape(
     src_width,
     src_height,
     src_res,
-    resolution: tuple | list | float = None,
-    size: tuple | list = None,
-) -> (int, int, float):
+    resolution: float
+    | tuple[float | None, float | None]
+    | list[float | None]
+    | None = None,
+    size: tuple[int, int] | list[int] | None = None,
+) -> tuple[int, int]:
     """
     Get the new shape (height, width) of a resampled raster, along with the downsampling
     factor to select which overview to use (always >= 1).
@@ -669,14 +675,14 @@ def get_new_shape(
         src_width (int): Width of the source raster, in pixels.
         src_height (int): Height of the source raster, in pixels.
         src_res (tuple): Resolution of the source raster (X, Y).
-        resolution (tuple | list | float): Resolution of the wanted band, in the source resolution unit (X, Y).
-        size (tuple | list): Size of the array (width, height). Overrides :code:`resolution`.
+        resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in the source resolution unit (X, Y).
+        size (tuple[int, int] | list[int] | None): Size of the array (width, height). Overrides :code:`resolution`.
 
     Returns:
         (int, int, float): Height, width and downsampling factor.
     """
 
-    def _get_new_dim(dim: int, res_old: float, res_new: float) -> (int, float):
+    def _get_new_dim(dim: int, res_old: float, res_new: float) -> int:
         """
         Get the new dimension in pixels and the downsampling_factor used in GeoUtils.
 
@@ -735,7 +741,7 @@ def get_new_shape(
     return new_height, new_width
 
 
-def __handle_window(xda: xr.DataArray, window) -> xr.DataArray:
+def __handle_window(xda: AnyXrDataStructure, window) -> AnyXrDataStructure:
     if window is not None:
         if isinstance(window, Window):
             (row_start, row_stop), (col_start, col_stop) = window.toranges()
@@ -758,7 +764,7 @@ def __handle_window(xda: xr.DataArray, window) -> xr.DataArray:
     return xda
 
 
-def __handle_indexes(xda: xr.DataArray, indexes) -> xr.DataArray:
+def __handle_indexes(xda: AnyXrDataStructure, indexes) -> AnyXrDataStructure:
     if indexes is not None:
         if not isinstance(indexes, list):
             indexes = [indexes]
@@ -787,8 +793,8 @@ def __handle_indexes(xda: xr.DataArray, indexes) -> xr.DataArray:
 
 
 def __handle_reproj(
-    xda: xr.DataArray, resolution, size, resampling, chunks
-) -> xr.DataArray:
+    xda: AnyXrDataStructure, resolution, size, resampling, chunks
+) -> AnyXrDataStructure:
     # Manage dst fixed size
     LOGGER.debug("Forcing the correct shape or resolution by reprojecting the data.")
     new_height, new_width = get_new_shape(
@@ -811,7 +817,7 @@ def __handle_reproj(
     return xda
 
 
-def __handle_dtype(xda: xr.DataArray, as_type) -> xr.DataArray:
+def __handle_dtype(xda: AnyXrDataStructure, as_type) -> AnyXrDataStructure:
     if as_type:
         if np.dtype(as_type).kind in "ui":
             LOGGER.warning(
@@ -825,15 +831,18 @@ def __handle_dtype(xda: xr.DataArray, as_type) -> xr.DataArray:
 
 @__read__any_raster_to_rio_ds
 def read(
-    ds: AnyRasterType,
-    resolution: tuple | list | float = None,
-    shape: tuple | list = None,
-    window: Any = None,
+    ds: AnyRioDatasetType,
+    resolution: float
+    | tuple[float | None, float | None]
+    | list[float | None]
+    | None = None,
+    shape: tuple[int, int] | list[int] | None = None,
+    window: Any | None = None,
     resampling: Resampling = Resampling.nearest,
     masked: bool = True,
-    indexes: int | list = None,
-    as_type: Any = None,
-    **kwargs,
+    indexes: int | list[int] | None = None,
+    as_type: str | np.dtype | None = None,
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Read a raster dataset from:
@@ -853,15 +862,15 @@ def read(
 
     Args:
         ds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
-        resolution (tuple | list | float): Resolution of the wanted band, in dataset resolution unit (X, Y)
-        shape (tuple | list): Size of the array (height, width). Overrides resolution.
+        resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in dataset resolution unit (X, Y)
+        shape (tuple[int, int] | list[int] | None): Size of the array (height, width). Overrides resolution.
         window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoPandas, Iterable, rasterio.Window...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             For pixel, please provide a rasterio.Window directly.
         resampling (Resampling): Resampling method
         masked (bool): Get a masked array
-        indexes (int | list): Indexes of the band to load. Load the whole array if None. Starts at 1 like GDAL.
-        as_type (Any): Type in which to load the array
+        indexes (int | list[int] | None): Indexes of the band to load. Load the whole array if None. Starts at 1 like GDAL.
+        as_type (str | np.dtype | None): Type in which to load the array
         **kwargs: Optional keyword arguments to pass into :code:`geoutils.open_raster` (i.e. :code:`chunks`).
             Open options the driver doesn't support are warned by GDAL.
 
@@ -891,7 +900,7 @@ def read(
 
     # By default, give the downsampling
     need_reproj = False
-    downsample = 1
+    downsample: Any = 1
     if resampling is not None and shape is not None:
         LOGGER.warning(
             f"'resolution' ({resolution}) is ignored in favour of 'shape' ({shape})"
@@ -913,7 +922,7 @@ def read(
             xda = es.enter_context(
                 gu.open_raster(
                     ds.name,
-                    downsample=downsample,
+                    downsample=downsample,  # ty: ignore[invalid-argument-type]
                     data_name=path.get_filename(ds.name),
                     masked=masked,
                     squeeze=False,
@@ -967,7 +976,7 @@ def __save_cog_with_dask(
 
     # Save the COG as a delayed object
     delayed = cog.save_cog_with_dask(
-        xds,
+        xds,  # type: ignore[arg-type]
         str(output_path),
         **kwargs,
     )
@@ -985,12 +994,12 @@ def __save_cog_with_dask(
 @any_raster_to_xr_ds
 def write(
     xds: AnyXrDataStructure,
-    output_path: AnyPathStrType = None,
-    tags: dict = None,
+    output_path: AnyPathStrType | None = None,
+    tags: dict[str, Any] | None = None,
     write_cogs_with_dask: bool = True,
     compute: bool = True,
-    **kwargs,
-) -> None:
+    **kwargs: Any,
+) -> Any:
     """
     Write raster to disk.
 
@@ -1019,7 +1028,7 @@ def write(
     Args:
         xds (AnyXrDataStructure): Path to the raster or a rasterio dataset or a xarray
         output_path (AnyPathStrType): Path where to save it (directories should be existing)
-        tags (dict): Tags that will be written in your file
+        tags (dict[str, Any]): Tags that will be written in your file
         write_cogs_with_dask (bool): If odc-geo and imagecodecs are installed, write your COGs with Dask.
             Otherwise, the array will be loaded into memory before writing it on disk (and can cause MemoryErrors). Only used with chunked data.
         compute (bool): If True (default) and data is a dask array, then compute and save the data immediately.
@@ -1029,6 +1038,9 @@ def write(
             Other arguments are passed to :code:`to_file` (i.e. :code:`compress` or :code:`tiled`)
             and then as creation options to the GDAL driver
             (which will warn about the ones it doesn't support).
+
+    Returns:
+        Any: A dask Delayed object if :code:`compute=False` and the data is chunked, otherwise :code:`None`
 
     Example:
         >>> raster_path = "path/to/raster.tif"
@@ -1183,14 +1195,14 @@ def write(
             use_windowed = xds.rst.height * xds.rst.width > 20000 * 20000
             if use_windowed:
                 LOGGER.debug(
-                    f"Writing '{path.get_filename(output_path)}' big file (h: {xds.rst.height} x w: {xds.rst.width}) with rioxarray's 'windowed' method to avoid memory issues."
+                    f"Writing '{path.get_filename(output_path)}' big file (h: {xds.rst.height} x w: {xds.rst.width}) with rioxarray's 'windowed' method to avoid memory issues."  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
                 )
             kwargs["windowed"] = use_windowed
 
     # Default write on disk
     if not is_written:
         LOGGER.debug(
-            f"Writing '{path.get_filename(output_path)}' (h: {xds.rst.height} x w: {xds.rst.width}) to disk."
+            f"Writing '{path.get_filename(output_path)}' (h: {xds.rst.height} x w: {xds.rst.width}) to disk."  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
         )
 
         # WORKAROUND: Pop _FillValue attribute (if existing)
@@ -1201,11 +1213,11 @@ def write(
             kwargs["BIGTIFF"] = bigtiff
             kwargs["NUM_THREADS"] = perf.get_max_cores()
 
-        delayed = xds.rst.to_file(
+        delayed = xds.rst.to_file(  # type: ignore[arg-type]
             str(output_path),
             tags=tags,
             compute=compute,
-            **misc.remove_empty_values(kwargs),
+            **misc.remove_empty_values(kwargs),  # ty: ignore[invalid-argument-type]
         )
     return delayed
 
@@ -1214,7 +1226,7 @@ def write(
 @dask.guard_compute(max_computes=0)
 def _collocate_dataarray(
     reference: xr.DataArray,
-    other: AnyXrDataStructure,
+    other: xr.DataArray,
     resampling: Resampling = Resampling.nearest,
     **kwargs,
 ) -> xr.DataArray:
@@ -1250,7 +1262,7 @@ def collocate(
     reference: AnyXrDataStructure,
     other: AnyXrDataStructure,
     resampling: Resampling = Resampling.nearest,
-    **kwargs,
+    **kwargs: Any,
 ) -> AnyXrDataStructure:
     """
     Collocate two georeferenced arrays:
@@ -1341,7 +1353,7 @@ def collocate(
 @dask.guard_compute(max_computes=1)
 @any_raster_to_xr_ds
 def sieve(
-    xds: AnyRasterType, sieve_thresh: int, connectivity: int = 4
+    xds: xr.DataArray, sieve_thresh: int, connectivity: int = 4
 ) -> AnyXrDataStructure:
     """
     Sieve a classified raster, removing small objects smaller than the given threshold.
@@ -1383,7 +1395,7 @@ def sieve(
 
 def get_dim_img_path(
     dim_path: AnyPathStrType, img_name: str = "*", get_list: bool = False
-) -> list | AnyPathType:
+) -> list[AnyPathType] | AnyPathStrType:
     """
     Get the image path (:code:`.img`) from a :code:`BEAM-DIMAP` data.
 
@@ -1395,7 +1407,7 @@ def get_dim_img_path(
         get_list (bool): If True, return the list of all matching .img files
 
     Returns:
-        list | AnyPathType: .img file (or list of .img files if :code:`get_list` is True)
+        list[AnyPathType] | AnyPathStrType: .img file (or list of .img files if :code:`get_list` is True)
 
     Example:
         >>> dim_path = "path/to/dimap.dim"  # BEAM-DIMAP image
@@ -1410,7 +1422,7 @@ def get_dim_img_path(
 # Is lazy
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
-def get_extent(xds: AnyRasterType) -> gpd.GeoDataFrame:
+def get_extent(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     """
     Get the extent of a raster as a :code:`geopandas.GeoDataFrame`.
 
@@ -1437,7 +1449,7 @@ def get_extent(xds: AnyRasterType) -> gpd.GeoDataFrame:
 
 
 @any_raster_to_xr_ds
-def get_footprint(xds: AnyRasterType) -> gpd.GeoDataFrame:
+def get_footprint(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     """
     Get the real footprint of the product, excluding the nodata pixels
     (i.e. the valid extent, *emprise utile* in French)
@@ -1470,7 +1482,7 @@ def get_footprint(xds: AnyRasterType) -> gpd.GeoDataFrame:
 # Is lazy
 @dask.guard_compute(max_computes=0)
 def merge_vrt(
-    crs_paths: list,
+    crs_paths: list[AnyPathStrType],
     crs_merged_path: AnyPathStrType,
     abs_path: bool = False,
     **kwargs,
@@ -1484,7 +1496,7 @@ def merge_vrt(
     intermediate VRTs used for warping (longer to open).
 
     Args:
-        crs_paths (list): Paths of the rasters to be merged, with the same CRS
+        crs_paths (list[AnyPathStrType]): Paths of the rasters to be merged, with the same CRS
         crs_merged_path (AnyPathStrType): Path to the merged raster
         abs_path (bool): If True, the VRT uses absolute paths; otherwise, relative paths (default)
         **kwargs: Other :code:`gdalbuildvrt` arguments (dashed CLI options, i.e. :code:`{"-srcnodata": "255"}`)
@@ -1506,7 +1518,9 @@ def merge_vrt(
 # Is lazy
 @dask.guard_compute(max_computes=0)
 @misc.strip_kwargs
-def merge_gtiff(rasters_paths: list, merged_path: AnyPathStrType, **kwargs) -> None:
+def merge_gtiff(
+    rasters_paths: list[AnyPathStrType], merged_path: AnyPathStrType, **kwargs
+) -> None:
     """
     Merge a list of rasters into a single GeoTiff.
 
@@ -1515,7 +1529,7 @@ def merge_gtiff(rasters_paths: list, merged_path: AnyPathStrType, **kwargs) -> N
     For example, to modify the merging method, you can pass :code:`merge_algorithm="max"`.
 
     Args:
-        rasters_paths (list): Paths of the rasters to be merged
+        rasters_paths (list[AnyPathStrType]): Paths of the rasters to be merged
         merged_path (AnyPathStrType): Path to the merged raster
         **kwargs: Other :code:`geoutils.merge_rasters` arguments
             (i.e. :code:`reference`, :code:`merge_algorithm`, :code:`resampling_method`, :code:`use_ref_bounds`).
@@ -1539,11 +1553,11 @@ def merge_gtiff(rasters_paths: list, merged_path: AnyPathStrType, **kwargs) -> N
         ]
         # Arguments merge_rasters doesn't accept are handled by 'strip_kwargs'
         merged_raster = gu.raster.merge_rasters(
-            rasters=rasters_to_merge,
+            rasters=rasters_to_merge,  # ty: ignore[invalid-argument-type] (gu.merge_rasters also accepts paths)
             **kwargs,
         ).to_xarray("Merged")
         if merged_path:
-            dtype = kwargs.pop("dtype", rasters_to_merge[0].dtype)
+            dtype = kwargs.pop("dtype", rasters_to_merge[0].dtype)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute] (raster paths are converted to gu.Raster above)
             from rasterio.errors import RasterBlockError
 
             try:
@@ -1591,19 +1605,19 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
 # Is lazy
 @dask.guard_compute(max_computes=0)
 def read_bit_array(
-    bit_mask: xr.DataArray | np.ndarray, bit_id: int | list
-) -> np.ndarray | list:
+    bit_mask: xr.DataArray | np.ndarray, bit_id: int | list[int]
+) -> np.ndarray | list[np.ndarray]:
     """
     Read bit arrays as a succession of binary masks
     (i.e. read a slice of the bit mask, slice number :code:`bit_id`)
 
     Args:
         bit_mask (xr.DataArray | np.ndarray): Bit array to read
-        bit_id (int | list): Bit ID of the slice to be read
+        bit_id (int | list[int]): Bit ID of the slice to be read
           Example: read the bit 0 of the mask as a cloud mask (Theia)
 
     Returns:
-        np.ndarray | list: Binary mask or list of binary masks if a list of bit_id is given
+        np.ndarray | list[np.ndarray]: Binary mask or list of binary masks if a list of bit_id is given
 
     Example:
         >>> bit_array = np.random.randint(5, size=[3,3])
@@ -1631,14 +1645,14 @@ def read_bit_array(
             # dask array
             bit_mask = np.nan_to_num(bit_mask)
 
-    return rasters_rio.read_bit_array(bit_mask, bit_id)
+    return rasters_rio.read_bit_array(bit_mask, bit_id)  # type: ignore[arg-type]
 
 
 # Is lazy
 @dask.guard_compute(max_computes=0)
 def read_uint8_array(
-    bit_mask: xr.DataArray | np.ndarray, bit_id: int | list
-) -> np.ndarray | list:
+    bit_mask: xr.DataArray | np.ndarray, bit_id: int | list[int]
+) -> np.ndarray | list[np.ndarray]:
     """
     Read 8 bit arrays as a succession of binary masks.
 
@@ -1648,11 +1662,11 @@ def read_uint8_array(
 
     Args:
         bit_mask (xr.DataArray | np.ndarray): Bit array to read
-        bit_id (int | list): Bit ID of the slice to be read
+        bit_id (int | list[int]): Bit ID of the slice to be read
           Example: read the bit 0 of the mask as a cloud mask (Theia)
 
     Returns:
-        np.ndarray | list: Binary mask or list of binary masks if a list of bit_id is given
+        np.ndarray | list[np.ndarray]: Binary mask or list of binary masks if a list of bit_id is given
     """
     if isinstance(bit_mask, np.ndarray):
         bit_mask = np.nan_to_num(bit_mask)
@@ -1672,8 +1686,8 @@ def read_uint8_array(
 @utils.requires(("rioxarray", "geo"))
 @dask.guard_compute(max_computes=0)
 def set_metadata(
-    naked_xda: AnyXrDataStructure, mtd_xda: AnyXrDataStructure, new_name: str = None
-) -> AnyXrDataStructure:
+    naked_xda: xr.DataArray, mtd_xda: xr.DataArray, new_name: str | None = None
+) -> xr.DataArray:
     """
     Set metadata from a :code:`xr.DataArray` to another (including CRS, nodata and encoding).
 
@@ -1798,7 +1812,7 @@ def set_nodata(xda: xr.DataArray, nodata_val: float) -> xr.DataArray:
 # Is lazy
 @dask.guard_compute(max_computes=0)
 def where(
-    cond, if_true, if_false, master_xda: xr.DataArray = None, new_name: str = ""
+    cond, if_true, if_false, master_xda: xr.DataArray | None = None, new_name: str = ""
 ) -> xr.DataArray:
     """
     Overloads :code:`xr.where` with:
@@ -1860,7 +1874,7 @@ def where(
 @any_raster_to_xr_ds
 @misc.strip_kwargs
 def hillshade(
-    xds: AnyRasterType, azimuth: float = 315, altitude: float = 45, **kwargs
+    xds: xr.DataArray, azimuth: float = 315, altitude: float = 45, **kwargs
 ) -> AnyXrDataStructure:
     """
     Compute the hillshade of a DEM from an azimuth and an altitude angle (in degrees).
@@ -1904,7 +1918,7 @@ def hillshade(
 @any_raster_to_xr_ds
 @misc.strip_kwargs
 def slope(
-    xds: AnyRasterType, in_pct: bool = False, in_rad: bool = False, **kwargs
+    xds: xr.DataArray, in_pct: bool = False, in_rad: bool = False, **kwargs
 ) -> AnyXrDataStructure:
     """
     Compute the slope of a DEM (in degrees).
@@ -1934,7 +1948,7 @@ def slope(
             slope *= DEG_2_RAD
         slope = 100 * np.tan(xds)
 
-    slope = slope.rename(name)
+    slope = slope.rename(name)  # ty: ignore[missing-union-attribute]
     slope.attrs["long_name"] = "slope"
 
     return slope
@@ -1945,7 +1959,7 @@ def slope(
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
 @misc.strip_kwargs
-def aspect(xds: AnyRasterType, **kwargs) -> AnyXrDataStructure:
+def aspect(xds: xr.DataArray, **kwargs) -> AnyXrDataStructure:
     """
     Compute the aspect of a DEM.
 
@@ -1975,7 +1989,10 @@ def aspect(xds: AnyRasterType, **kwargs) -> AnyXrDataStructure:
 
 
 def from_deg_to_meters(
-    deg: float, lat: float = None, decimals: float = 2, average_lat_lon: bool = False
+    deg: float,
+    lat: float | None = None,
+    decimals: int = 2,
+    average_lat_lon: bool = False,
 ) -> float:
     """
     Approximately convert a distance in degrees to a distance in meters.
@@ -1989,7 +2006,7 @@ def from_deg_to_meters(
     Args:
         deg (float): Distance in degrees
         lat (float): Latitude (useful if the distance is longitudinal)
-        decimals (float): To round the distance, as the precision can be poor here
+        decimals (int): To round the distance, as the precision can be poor here
         average_lat_lon (bool): Average between lat distance and lon distance
 
     Returns:
@@ -2005,7 +2022,10 @@ def from_deg_to_meters(
 
 
 def from_meters_to_deg(
-    meters: float, lat: float = None, decimals: float = 7, average_lat_lon: bool = False
+    meters: float,
+    lat: float | None = None,
+    decimals: int = 7,
+    average_lat_lon: bool = False,
 ) -> float:
     """
     Approximately convert a distance in meters to a distance in degrees.
@@ -2017,7 +2037,7 @@ def from_meters_to_deg(
     Args:
         meters (float): Distance in meters
         lat (float): Latitude (useful if the distance is longitudinal)
-        decimals (float): To round the distance, as the precision can be poor here. 7 decimals is equivalent to a centimetric precision
+        decimals (int): To round the distance, as the precision can be poor here. 7 decimals is equivalent to a centimetric precision
         average_lat_lon (bool): Average between lat distance and lon distance
 
     Returns:
@@ -2036,10 +2056,10 @@ def from_meters_to_deg(
 @dask.guard_compute(max_computes=0)
 def classify(
     raster: xr.DataArray,
-    bins: list,
-    values: list,
+    bins: list[float],
+    values: Any,
     right: bool = False,
-    new_name: str = None,
+    new_name: str | None = None,
 ) -> xr.DataArray:
     """
     Classify a raster according to the given bin edges and its corresponding values.
@@ -2048,7 +2068,7 @@ def classify(
 
     Args:
         raster (xr.DataArray): Raster to classify
-        bins (list): Bin edges. Should be monotonic.
+        bins (list[float]): Bin edges. Should be monotonic.
         values (list): Values to set for each bin. There should be one more value than the number of bins.
         right (bool): Indicating whether the intervals include the right or the left bin edge. Default behavior is (right==False) indicating that the interval does not include the right edge. The left bin end is open in this case, i.e., bins[i-1] <= x < bins[i] is the default behavior for monotonically increasing bins.
         new_name (str): New name to be set
@@ -2100,22 +2120,22 @@ def classify(
 @dask.guard_compute(max_computes=0)
 @any_raster_to_xr_ds
 def reproject(
-    src_xda: AnyRasterType,
-    pixel_size: float = None,
-    shape: tuple = None,
+    src_xda: xr.DataArray,
+    pixel_size: float | None = None,
+    shape: tuple[int, int] | None = None,
     resampling: Resampling = Resampling.bilinear,
-    dst_crs: CRS = None,
+    dst_crs: CRS | None = None,
     # dst_transform: Affine = None,
     # gcps: control.GroundControlPoint = None,
-    nodata: float = None,
-    num_threads: int = None,
-    name: str = None,
+    nodata: float | None = None,
+    num_threads: int | None = None,
+    name: str | None = None,
     # under this, arguments only for reprojecting with RPCs
     # rpcs: rpc.RPC = None,
-    dem_path: str = None,
-    extent: gpd.GeoDataFrame = None,
-    vcrs: str | int = None,
-    caching_folder: AnyPathStrType = None,
+    dem_path: AnyPathStrType | None = None,
+    extent: gpd.GeoDataFrame | None = None,
+    vcrs: str | int | None = None,
+    caching_folder: AnyPathStrType | None = None,
     **kwargs,
 ) -> xr.DataArray:
     """
@@ -2144,7 +2164,7 @@ def reproject(
     Args:
         src_xda (AnyRasterType): Raster to be reprojected
         pixel_size (float): Destination pixel size (in the destination CRS units). If not provided, the pixel size will be deduced from other parameters.
-        shape (tuple): Destination shape (height, width). If not provided, the shape will be deduced from other parameters. Supersedes :code:`pixel_size`.
+        shape (tuple[int, int]): Destination shape (height, width). If not provided, the shape will be deduced from other parameters. Supersedes :code:`pixel_size`.
         resampling (Resampling): Resampling method. Defaults to :code:`Resampling.bilinear`.
         dst_crs (CRS): Destination CRS. If not provided, the source CRS will be used.
         nodata (float): Nodata value for the destination raster. If not provided, the nodata value will be retrieved from the source raster.
@@ -2244,7 +2264,7 @@ def reproject(
             memory_limit=64,
         )
     except ValueError as ex:
-        if "use in-memory" in ex:
+        if "use in-memory" in str(ex):
             LOGGER.warning(ex)
             reprojected_xda = src_xda.compute().rst.reproject(
                 crs=dst_crs,
@@ -2273,9 +2293,9 @@ def reproject(
 
 def __preprocess_dem(
     dem_path: AnyPathType,
-    src_extent: gpd.GeoDataFrame,
+    src_extent: gpd.GeoDataFrame | None,
     caching_folder: AnyPathType,
-    vcrs=str | int,
+    vcrs: str | int | None = None,
     **kwargs,
 ) -> AnyPathType:
     """
@@ -2344,7 +2364,7 @@ def __preprocess_dem(
             dem.to_vcrs("Ellipsoid", inplace=True)
 
             # Save back on disk
-            dem.to_file(ellipsoid_dem_path)
+            dem.to_file(str(ellipsoid_dem_path))
 
     # Cache DEM in the end only if needed (i.e. not needed if vertically reprojected)
     if path.is_cloud_path(ellipsoid_dem_path):

@@ -15,6 +15,8 @@
 # limitations under the License.
 """Miscellaneous Tools"""
 
+from __future__ import annotations
+
 import logging
 import os
 import pprint
@@ -22,17 +24,19 @@ import re
 import subprocess
 import sys
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from enum import Enum, unique
 from functools import wraps
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from packaging.version import Version
 
 from sertit import AnyPath
 from sertit.logs import SU_NAME
-from sertit.types import AnyPathStrType
+
+if TYPE_CHECKING:
+    from sertit.types import AnyPathStrType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -51,7 +55,7 @@ class ListEnum(Enum):
     """
 
     @classmethod
-    def list_values(cls) -> list:
+    def list_values(cls) -> list[Any]:
         """
         Get the value list of this enum
 
@@ -67,7 +71,7 @@ class ListEnum(Enum):
         return list(map(lambda c: c.value, cls))
 
     @classmethod
-    def list_names(cls) -> list:
+    def list_names(cls) -> list[str]:
         """
         Get the name list of this enum.
 
@@ -82,7 +86,7 @@ class ListEnum(Enum):
         return list(map(lambda c: c.name, cls))
 
     @classmethod
-    def from_value(cls, val: Any) -> "ListEnum":
+    def from_value(cls, val: Any) -> ListEnum:
         """
         Get the enum class from its value:
 
@@ -108,7 +112,7 @@ class ListEnum(Enum):
             raise ValueError(f"Non-existing {val} in {cls.list_values()}") from ex
 
     @classmethod
-    def convert_from(cls, to_convert: list | str) -> list:
+    def convert_from(cls, to_convert: list[Any] | str) -> list[ListEnum]:
         """
         Convert from a list or a string to an enum instance
 
@@ -148,7 +152,7 @@ class ListEnum(Enum):
         return enums
 
 
-def unique(sequence: list):
+def unique(sequence: Iterable[Any]) -> list[Any]:  # type: ignore[no-redef]
     """
     Keep only the unique values of a sequence (any Iterable should work).
 
@@ -178,8 +182,9 @@ def unique(sequence: list):
 
 
 def remove_empty_values(
-    object_with_empty_values: list | dict, other_empty_values: list = None
-) -> list | dict:
+    object_with_empty_values: list[Any] | dict[Any, Any],
+    other_empty_values: list[Any] | None = None,
+) -> list[Any] | dict[Any, Any]:
     """
     Remove the empty values from a list or a dictionary.
 
@@ -213,7 +218,9 @@ def remove_empty_values(
         ]
 
 
-def select_dict(dict_to_select: dict, keys_to_select: list) -> dict:
+def select_dict(
+    dict_to_select: dict[Any, Any], keys_to_select: list[Any]
+) -> dict[Any, Any]:
     """
     Select keys from a dictionary.
 
@@ -232,7 +239,9 @@ def select_dict(dict_to_select: dict, keys_to_select: list) -> dict:
     return {k: v for k, v in dict_to_select.items() if k in keys_to_select}
 
 
-def prune_dict(dict_to_prune: dict, keys_to_prune: list) -> dict:
+def prune_dict(
+    dict_to_prune: dict[Any, Any], keys_to_prune: list[Any]
+) -> dict[Any, Any]:
     """
     Prune keys from a dictionary.
 
@@ -262,7 +271,7 @@ _REJECTED_KWARG_RE = re.compile(
 )
 
 
-def strip_kwargs(function: Callable) -> Callable:
+def strip_kwargs(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator: keyword arguments the engine does not accept are warned and dropped.
 
@@ -311,7 +320,7 @@ def strip_kwargs(function: Callable) -> Callable:
                 if key is None:
                     raise
                 LOGGER.debug(
-                    f"'{function.__name__}' does not accept '{key}'. It will be ignored."
+                    f"'{function.__name__}' does not accept '{key}'. It will be ignored."  # ty: ignore[missing-attribute]
                 )
                 del kwargs[key]
 
@@ -320,7 +329,7 @@ def strip_kwargs(function: Callable) -> Callable:
 
 def deprecate(
     removal_version: Version | None = None, details: str | None = None
-) -> Callable:
+) -> Callable[..., Any]:
     """
     Decorator: trigger a DeprecationWarning for the decorated function.
 
@@ -342,7 +351,7 @@ def deprecate(
         1
     """
 
-    def deprecator_func(func: Callable) -> Callable:
+    def deprecator_func(func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(func)
         def new_func(*args, **kwargs):
             from sertit import __version__
@@ -354,10 +363,11 @@ def deprecate(
             should_warn = removal_version is None or removal_version > current_version
 
             # Add text depending on the given arguments and 'should_warn'
+            func_name = func.__name__  # ty: ignore[missing-attribute]
             text = (
-                f"Call to deprecated function '{func.__name__}'."
+                f"Call to deprecated function '{func_name}'."
                 if should_warn
-                else f"Deprecated function '{func.__name__}' was removed in {removal_version}."
+                else f"Deprecated function '{func_name}' was removed in {removal_version}."
             )
 
             # Add the details explanation if given, and make sure the sentence is ended
@@ -388,12 +398,12 @@ def deprecate(
     return deprecator_func
 
 
-def list_to_dict(dict_list: list) -> dict:
+def list_to_dict(dict_list: list[Any]) -> dict[Any, Any]:
     """
     Return a dictionary from a list :code:`[key, value, key_2, value_2...]`
 
     Args:
-        dict_list (list[str]): Dictionary as a list
+        dict_list (list): Dictionary as a list
 
     Returns:
         dict: Dictionary
@@ -407,7 +417,7 @@ def list_to_dict(dict_list: list) -> dict:
     return dictionary
 
 
-def nested_set(dic: dict, keys: list, value: Any) -> None:
+def nested_set(dic: dict[Any, Any], keys: list[Any], value: Any) -> None:
     """
     Set a value in a nested dictionary.
 
@@ -427,7 +437,7 @@ def nested_set(dic: dict, keys: list, value: Any) -> None:
     dic[keys[-1]] = value
 
 
-def check_mandatory_keys(data_dict: dict, mandatory_keys: list) -> None:
+def check_mandatory_keys(data_dict: dict[Any, Any], mandatory_keys: list[Any]) -> None:
     """
     Check all the mandatory arguments in a dictionary.
     Raise an exception if a mandatory argument is missing.
@@ -454,7 +464,7 @@ def check_mandatory_keys(data_dict: dict, mandatory_keys: list) -> None:
             )
 
 
-def find_by_key(data: dict, target: str) -> Any:
+def find_by_key(data: dict[Any, Any], target: str) -> Any:
     """
     Find a value by key in a dictionary.
 
@@ -491,12 +501,12 @@ def find_by_key(data: dict, target: str) -> Any:
 
 
 def run_cli(
-    cmd: list | str,
-    timeout: float = None,
+    cmd: list[Any] | str,
+    timeout: float | None = None,
     check_return_value: bool = True,
     in_background: bool = True,
     cwd="/",
-) -> (int, str):
+) -> tuple[int, str]:
     """
     Run a command line.
 
@@ -547,7 +557,7 @@ def run_cli(
     ) as process:
         output = ""
         if not in_background:
-            for line in process.stdout:  # pragma: no cover
+            for line in process.stdout:  # type: ignore[union-attr,assignment] # ty: ignore[not-iterable] # pragma: no cover
                 line = line.decode(
                     encoding=sys.stdout.encoding or "utf-8",
                     errors=(
@@ -609,7 +619,7 @@ def in_docker() -> bool:
 
 
 @contextmanager
-def chdir(newdir: AnyPathStrType) -> None:
+def chdir(newdir: AnyPathStrType) -> Generator[None]:
     """
     Change the current directory, used as a context manager, i.e.:
 

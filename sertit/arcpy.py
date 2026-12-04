@@ -138,7 +138,8 @@ class ArcPyLogger:  # pragma: no cover
         self._set_logger()
 
     def __del__(self):
-        self.logger.removeHandler(self.handler)
+        if self.logger is not None and self.handler is not None:
+            self.logger.removeHandler(self.handler)
 
     def _set_logger(self):
         import tempfile
@@ -363,7 +364,15 @@ def gp_layer_to_path(layer) -> str:  # pragma: no cover
 
 
 def from_gdb_raster_to_rio_path(path_in_gdb: str) -> str:
-    """Convert a raster stored in a gdb into a path readable by rasterio"""
+    """
+    Convert a raster stored in a gdb into a path readable by rasterio
+
+    Args:
+        path_in_gdb (str): Path of the raster inside the gdb
+
+    Returns:
+        str: Path readable by rasterio (an OpenFileGDB path if the raster is in a gdb)
+    """
     path_obj = AnyPath(path_in_gdb)
     if ".gdb" in str(path_obj.parent):
         rio_path = rf"OpenFileGDB:{str(path_obj.parent)}:{path_obj.name}"
@@ -378,7 +387,7 @@ def run_in_conda_env(
     logger_name: str = "sertit_utils",
     conda_env_name: str | None = None,
     python_path: str = "",
-    extend_env: dict = {},
+    extend_env: dict[str, str] = {},
     shell=True,
 ):
     """
@@ -406,7 +415,7 @@ def run_in_conda_env(
         conda_env_name (str | None): Name of the conda environment where to run the executable.
             Set it to "self" to force the subprocess to run in the current environment.
         python_path (str): Value to set for the PYTHONPATH variable in the child subprocess.
-        extend_env (dict): Dict to extend the environment in the sub-process. extend_env is merged with
+        extend_env (dict[str, str]): Dict to extend the environment in the sub-process. extend_env is merged with
             the parent process environment by overriding it if necessary.
         shell (bool): Run subprocess in a shell if True.
 
@@ -558,7 +567,7 @@ def run_in_conda_env(
         env=clean_env,
         close_fds=False,
     ) as process:
-        for line in process.stdout:
+        for line in process.stdout:  # type: ignore[union-attr,assignment] # ty: ignore[not-iterable]
             line = line.decode(
                 encoding=sys.stdout.encoding,
                 errors=("replace" if sys.version_info < (3, 5) else "backslashreplace"),
@@ -613,6 +622,10 @@ def create_conda_env_cli(input_file: str, output_file: str):
 
     To be used in the backend CLI main.
 
+    Args:
+        input_file (str): Path to the pickle with the inputs of the function
+        output_file (str): Path to the pickle where the output of the function is saved
+
     Example:
         >>> from sertit.arcpy import create_conda_env_cli
         >>> from my_tool.my_tool_core import my_tool_core
@@ -623,7 +636,7 @@ def create_conda_env_cli(input_file: str, output_file: str):
         @wraps(function)
         def wrapper(input_file, output_file):
             with open(input_file, "rb") as fp_in:
-                inputs: dict = pickle.load(fp_in)
+                inputs: dict[Any, Any] = pickle.load(fp_in)
 
             output = function(**inputs)
             with open(output_file, "wb") as fp_out:
@@ -636,11 +649,11 @@ def create_conda_env_cli(input_file: str, output_file: str):
 
 def run_in_conda_env_cli(
     cli_path: str,
-    inputs: dict,
+    inputs: dict[Any, Any],
     logger_name: str,
     tools_path: str,
     conda_env_name: str = "",
-    extend_env: dict = {},
+    extend_env: dict[str, str] = {},
     shell: bool = True,
 ) -> tuple[int, Any]:
     """
@@ -652,12 +665,12 @@ def run_in_conda_env_cli(
 
     Args:
         cli_path (str): Path to CLI file.
-        inputs (dict): Inputs of the function wrapped by the CLI as a dictionary
+        inputs (dict[Any, Any]): Inputs of the function wrapped by the CLI as a dictionary
         logger_name (str): Logger name
         tools_path (str): Path to the tools
         conda_env_name (str): Name of the conda environment where to run the executable.
                         Set it to "self" to force the subprocess to run in the current environment.
-        extend_env (dict): Dict to extend environment in the sub-process. extend_env is merged with
+        extend_env (dict[str, str]): Dict to extend environment in the sub-process. extend_env is merged with
                     the parent process environment by overriding it if necessary.
         shell (bool): Run subprocess in a shell if True.
     Returns:
@@ -690,7 +703,7 @@ def run_in_conda_env_cli(
         fp_in_name = fp_in.name
     with tempfile.NamedTemporaryFile(delete=False) as fp_out:
         fp_out_name = fp_out.name
-    with open(fp_in_name, "wb") as fp_in:
+    with open(fp_in_name, "wb") as fp_in:  # type: ignore[assignment]
         pickle.dump(inputs, fp_in)
 
     cmd_line = [
@@ -710,7 +723,7 @@ def run_in_conda_env_cli(
         shell=shell,
     )
     if retval == 0:
-        with open(fp_out_name, "rb") as fp_out:
+        with open(fp_out_name, "rb") as fp_out:  # type: ignore[assignment]
             ret = pickle.load(fp_out)
     else:
         ret = None

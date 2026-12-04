@@ -17,7 +17,8 @@
 
 import os
 
-MAX_CORES = os.cpu_count() - 2
+_cpu_count = os.cpu_count()
+MAX_CORES = _cpu_count - 2 if _cpu_count is not None else 0
 """
 Default maximum number of cores to use (total number of CPU minus 2).
 """
