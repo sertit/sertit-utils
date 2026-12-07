@@ -30,7 +30,7 @@ class SertitException(Exception):
         something went wrong
     """
 
-    def __init__(self, message: Any) -> None:
+    def __init__(self, message: Any = "") -> None:
         super().__init__(message)
 
 
