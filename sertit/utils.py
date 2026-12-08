@@ -63,7 +63,7 @@ def requires(*deps: tuple[str, str]):
             return fn(*args, **kwargs)
 
         # used by the CI import check to discover guarded functions
-        wrapper._sertit_requires = deps + getattr(fn, "_sertit_requires", ())
+        wrapper._sertit_requires = deps + getattr(fn, "_sertit_requires", ())  # ty: ignore[missing-attribute]
 
         return wrapper
 

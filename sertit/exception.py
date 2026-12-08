@@ -15,6 +15,8 @@
 # limitations under the License.
 """Sertit exception types."""
 
+from typing import Any
+
 
 class SertitException(Exception):
     """
@@ -28,6 +30,9 @@ class SertitException(Exception):
         something went wrong
     """
 
+    def __init__(self, message: Any = "") -> None:
+        super().__init__(message)
+
 
 class ListCondaEnvError(SertitException):
     """
@@ -37,3 +42,6 @@ class ListCondaEnvError(SertitException):
         >>> issubclass(ListCondaEnvError, SertitException)
         True
     """
+
+    def __init__(self, message: Any = "Failed to list conda environments") -> None:
+        super().__init__(message)

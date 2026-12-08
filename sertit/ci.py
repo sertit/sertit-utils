@@ -24,7 +24,7 @@ import filecmp
 import logging
 import pprint
 from doctest import Example
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from lxml import etree, html
@@ -41,7 +41,14 @@ except ModuleNotFoundError:  # pragma: no cover
 
 from sertit import AnyPath, dask, files, rasters, s3, utils
 from sertit.logs import SU_NAME
-from sertit.types import AnyPathStrType, AnyVectorType, AnyXrDataStructure
+
+if TYPE_CHECKING:
+    from sertit.types import (
+        AnyPathStrType,
+        AnyVectorType,
+        AnyXrDataStructure,
+        GeoDataFrame,
+    )
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -100,7 +107,7 @@ def assert_val(val_1: Any, val_2: Any, field: str) -> None:
         )
 
 
-def assert_field(dict_1: dict, dict_2: dict, field: str) -> None:
+def assert_field(dict_1: dict[Any, Any], dict_2: dict[Any, Any], field: str) -> None:
     """
     Compare two fields of a dictionary
 
@@ -124,7 +131,9 @@ def assert_files_equal(file_1: AnyPathStrType, file_2: AnyPathStrType):
         assert files.hash_file_content(f1.read()) == files.hash_file_content(f2.read())
 
 
-def assert_meta(meta_1: dict, meta_2: dict, tf_precision: float = 1e-9):
+def assert_meta(
+    meta_1: dict[str, Any], meta_2: dict[str, Any], tf_precision: float = 1e-9
+):
     """
     Compare rasterio metadata
 
@@ -430,7 +439,7 @@ def _prepare_geoms(
     geom_2: AnyVectorType,
     ignore_z: bool = True,
     ignore_order: bool = True,
-) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
+) -> tuple[GeoDataFrame, GeoDataFrame]:
     """
     Prepare geometries before testing
 
@@ -500,14 +509,14 @@ def assert_geom_equal(
     geom_1, geom_2 = _prepare_geoms(
         geom_1, geom_2, ignore_z=ignore_z, ignore_order=ignore_order
     )
-    assert_geoseries_equal(geom_1.geometry, geom_2.geometry, normalize=True)
+    assert_geoseries_equal(geom_1.geometry, geom_2.geometry, normalize=True)  # ty: ignore[not-callable]
 
 
 @utils.requires(("geopandas", "geo"))
 def assert_geom_almost_equal(
     geom_1: AnyVectorType,
     geom_2: AnyVectorType,
-    decimal: int | str = "auto",
+    decimal: int | Literal["auto"] = "auto",
     ignore_z: bool = True,
     ignore_order: bool = True,
 ) -> None:
@@ -572,7 +581,7 @@ def assert_geom_almost_equal(
                 )
             except AssertionError:
                 # This functions tests differently than equals
-                assert_geometries_equal(
+                assert_geometries_equal(  # ty: ignore[not-callable]
                     curr_geom_1,
                     curr_geom_2,
                     tolerance=10**-decimal,
@@ -599,8 +608,8 @@ def assert_dim_file_equal(path_1: AnyPathStrType, path_2: AnyPathStrType) -> Non
         >>> # Raises an AssertionError if something goes wrong
     """
     # TODO : Add Checking if .dim
-    list_img_path_1 = rasters.get_dim_img_path(path_1, get_list=True)
-    list_img_path_2 = rasters.get_dim_img_path(path_2, get_list=True)
+    list_img_path_1: Any = rasters.get_dim_img_path(path_1, get_list=True)
+    list_img_path_2: Any = rasters.get_dim_img_path(path_2, get_list=True)
 
     assert len(list_img_path_1) == len(list_img_path_2), (
         f"Files don't have the same number of bands!\n{len(list_img_path_1)} != {len(list_img_path_2)}"
@@ -664,7 +673,7 @@ def assert_html_equal(xml_elem_1: etree._Element, xml_elem_2: etree._Element) ->
 def assert_xr_encoding_attrs(
     xda_1: AnyXrDataStructure,
     xda_2: AnyXrDataStructure,
-    unchecked_attr: list | str = None,
+    unchecked_attr: list[str] | str | None = None,
 ):
     """
     Assert that the attributes and the encoding of xarray.DataArray/set are the same
@@ -768,7 +777,7 @@ def assert_xr_encoding_attrs(
             )
 
 
-def reduce_verbosity(other_loggers: list = None) -> None:
+def reduce_verbosity(other_loggers: list[str] | None = None) -> None:
     """
     Reduce verbosity for other loggers (setting them to WARNING)
 

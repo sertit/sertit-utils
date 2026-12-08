@@ -19,6 +19,7 @@ import logging
 import logging.config
 import os
 from datetime import datetime
+from typing import Any
 
 LOGGING_FORMAT = "%(asctime)s - [%(levelname)s] - %(message)s"
 SU_NAME = "sertit"
@@ -113,11 +114,11 @@ def create_logger(
     logger: logging.Logger,
     file_log_level: int = logging.DEBUG,
     stream_log_level: int = logging.INFO,
-    output_folder: str = None,
-    name: str = None,
-    other_loggers_names: list | str = None,
-    other_loggers_file_log_level: int = None,
-    other_loggers_stream_log_level: int = None,
+    output_folder: str | None = None,
+    name: str | None = None,
+    other_loggers_names: list[str] | str | None = None,
+    other_loggers_file_log_level: int | None = None,
+    other_loggers_stream_log_level: int | None = None,
 ) -> None:
     """
     Create file and stream logger at the wanted level for the given logger.
@@ -145,8 +146,12 @@ def create_logger(
         1
         >>> shutdown_logger(logger)
     """
-    if not isinstance(other_loggers_names, list):
-        other_loggers_names = [other_loggers_names]
+    if other_loggers_names is None:
+        other_loggers_list: list[str] = []
+    elif isinstance(other_loggers_names, list):
+        other_loggers_list = other_loggers_names
+    else:
+        other_loggers_list = [other_loggers_names]
 
     # Manage other log levels
     if other_loggers_file_log_level is None:
@@ -155,14 +160,14 @@ def create_logger(
         other_loggers_stream_log_level = stream_log_level
 
     # Formatters
-    basic_fmter = {
+    basic_fmter: dict[str, Any] = {
         "format": LOGGING_FORMAT,
     }
     try:
         # 'colorlog.ColoredFormatter' imported but unused
         from colorlog import ColoredFormatter  # noqa: F401
 
-        color_fmter = {
+        color_fmter: dict[str, Any] = {
             "()": "colorlog.ColoredFormatter",
             "format": "%(asctime)s - [%(log_color)s%(levelname)s%(reset)s] - %(message_log_color)s%(message)s",
             "datefmt": "%Y-%m-%d %H:%M:%S",
@@ -190,7 +195,7 @@ def create_logger(
         color_fmter = basic_fmter
 
     # Initiate the logging configuration dictionary
-    logging_dict = {
+    logging_dict: dict[str, Any] = {
         "version": 1,
         "disable_existing_loggers": False,
         "formatters": {"color_fmter": color_fmter, "basic_fmter": basic_fmter},
@@ -250,8 +255,8 @@ def create_logger(
     )
 
     # Manage other loggers
-    if other_loggers_names:
-        for log_name in other_loggers_names:
+    if other_loggers_list:
+        for log_name in other_loggers_list:
             logging_dict["loggers"].update(
                 {
                     log_name: {
@@ -295,7 +300,7 @@ def reset_logging() -> None:
 
     """
     manager = logging.root.manager
-    manager.disabled = logging.NOTSET
+    manager.disable = logging.NOTSET
     for logger in manager.loggerDict.values():
         if isinstance(logger, logging.Logger):
             logger.setLevel(logging.NOTSET)

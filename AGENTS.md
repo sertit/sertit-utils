@@ -54,7 +54,7 @@ AI-assisted contribution policy: [AI_POLICY.md](https://github.com/sertit/sertit
 Run, and report the results of:
 
 ```bash
-pre-commit run --all-files              # ruff + format + file checks
+pre-commit run --all-files              # ruff + format + ty + docstr-check + file checks
 python -c "import sertit"               # import check
 python -m pytest ci/test_<module>.py    # if test data is available
 ```
@@ -78,7 +78,7 @@ Every "no" must be fixed, or explicitly flagged to the human with a reason.
 | 3 | The change stays lazy (no forced computation, numpy and dask paths both checked)?                                   |
 | 4 | No hardcoded paths or credentials, errors raised as `SertitException` subtypes with useful messages?                |
 | 5 | Diff is minimal (no drive-by cleanups, no unrelated refactors)?                                                     |
-| 6 | Docstring, `CHANGES.md` entry, and copyright header present?                                                        |
+| 6 | Docstrings (`Args:`/`Returns:`) and type annotations in sync with the code for every touched function? `CHANGES.md` entry and copyright header present? |
 | 7 | Tests cover the reported behaviour, including the edge cases?                                                       |
 
 Report the result in the *AI-assisted review* section of the [pull request template](.github/pull_request_template.md)
@@ -91,7 +91,7 @@ Do **not** paste this table into the PR description: the template section is the
 
 - `CHANGES.md` entry with the right prefix (`FIX:`, `ENH:`, `OPTIM:`, `CI:`, `DEPS:`, `DOC:`, `LINT:`, `TST:`, `DEPR:`); n/a in the PR for mechanical changes.
 - Commit messages per `CONTRIBUTING.md`, PRs per the [pull request template](.github/pull_request_template.md) with the *AI-assisted review* section filled out.
-- Copyright header in new files (current release year), docstrings updated for any changed public API.
+- Copyright header in new files (current release year), docstrings and type annotations kept in sync with the code for any changed public API (checked by `scripts/docstr_check.py`, run by pre-commit).
 - Small PRs, each referencing the issue it resolves. If no issue exists with consensus on the solution, ask the user to open one first.
 
 ---

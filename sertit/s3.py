@@ -19,8 +19,10 @@ S3 tools
 
 import logging
 import os
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import wraps
+from typing import Any
 
 from cloudpathlib import S3Client
 
@@ -188,12 +190,12 @@ def s3_env(*args, **kwargs):
 @utils.requires(("rasterio", "geo"), ("pyogrio", "geo"))
 @contextmanager
 def temp_s3(
-    endpoint: str = None,
-    profile_name: str = None,
+    endpoint: str | None = None,
+    profile_name: str | None = None,
     requester_pays: bool = False,
     no_sign_request: bool = False,
     **kwargs,
-) -> None:
+) -> Generator[None]:
     """
     Initialize a temporary S3 environment, as a context manager.
     You need to set the endpoint URL if you use S3-compatible storage,
@@ -294,7 +296,7 @@ def define_s3_client(
 
 
 @utils.requires(("rasterio", "geo"))
-def s3_args(*args, **kwargs) -> dict:
+def s3_args(*args, **kwargs) -> dict[str, dict[str, Any]]:
     """
     This function returns ready-to-use configurations for rasterio, pyogrio and cloudpathlib.
     For each in-house input configuration, it applies the function :code:`args_dict`.
@@ -304,7 +306,7 @@ def s3_args(*args, **kwargs) -> dict:
         **kwargs: Arguments used to build the configurations
 
     Returns:
-        dict: Configurations for rasterio, pyogrio and cloudpathlib
+        dict[str, dict[str, Any]]: Configurations for rasterio, pyogrio and cloudpathlib
 
     """
     import rasterio
@@ -329,7 +331,7 @@ def s3_args(*args, **kwargs) -> dict:
     }
 
 
-def args_dict(args_l: list[dict], kwargs) -> dict:
+def args_dict(args_l: list[dict[str, Any]], kwargs: dict[str, Any]) -> dict[str, Any]:
     """
     This function converts a single in-house S3 configuration to a dictionary containing ready to use key/value parameters.
 
@@ -374,7 +376,8 @@ def args_dict(args_l: list[dict], kwargs) -> dict:
         if arg_value is not None:
             ret[arg_name] = arg_value
         # Override with environment variable
-        arg_value = os.getenv(arg.get("env")) if arg.get("env") is not None else None
+        env_key = arg.get("env")
+        arg_value = os.getenv(env_key) if env_key is not None else None
         if arg_value is not None and arg_value != "":
             ret[arg_name] = arg_value
 

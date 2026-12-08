@@ -15,6 +15,8 @@
 # limitations under the License.
 """Tools for archives"""
 
+from __future__ import annotations
+
 import logging
 import os
 import re
@@ -23,13 +25,16 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 from lxml import etree, html
 from tqdm import tqdm
 
 from sertit import AnyPath, path
 from sertit.logs import SU_NAME
-from sertit.types import AnyPathStrType, AnyPathType
+
+if TYPE_CHECKING:
+    from sertit.types import AnyPathStrType, AnyPathType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -83,7 +88,7 @@ def extract_file(
             top_level_files[0]
         ):
             arch.extractall(archive_output.parent)
-            archive_output.parent.joinpath(top_level_files[0]).rename(archive_output)
+            archive_output.parent.joinpath(top_level_files[0]).rename(archive_output)  # ty: ignore[invalid-argument-type]
         else:
             arch.extractall(archive_output)
 
@@ -111,8 +116,8 @@ def extract_file(
 
 
 def extract_files(
-    archives: list, output: AnyPathStrType, overwrite: bool = False
-) -> list:
+    archives: list[AnyPathStrType], output: AnyPathStrType, overwrite: bool = False
+) -> list[AnyPathType]:
     """
     Extract all archived files. Overwrites if specified.
 
@@ -123,12 +128,12 @@ def extract_files(
         ['D:/path/to/output.zip1', 'D:/path/to/output.zip2']
 
     Args:
-        archives (list of str): List of archives to be extracted
+        archives (list[AnyPathStrType]): List of archives to be extracted
         output (str): Output folder where extracted files will be written
         overwrite (bool): Overwrite found extracted files
 
     Returns:
-        list: Extracted files (even pre-existing ones)
+        list[AnyPathType]: Extracted files (even pre-existing ones)
     """
     LOGGER.info(f"Extracting products in {output}")
     progress_bar = tqdm(archives)
@@ -141,7 +146,7 @@ def extract_files(
 
 
 def read_archived_file(
-    archive_path: AnyPathStrType, regex: str, file_list: list = None
+    archive_path: AnyPathStrType, regex: str, file_list: list[str] | None = None
 ) -> bytes:
     """
     Read archived file (in bytes) from :code:`zip` or :code:`tar` archives.
@@ -159,7 +164,7 @@ def read_archived_file(
     archive_path = AnyPath(archive_path)
 
     # Compile regex
-    regex = re.compile(regex)
+    regex_fct = re.compile(regex)
 
     # Open tar and zip XML
     try:
@@ -173,14 +178,14 @@ def read_archived_file(
                 if file_list is None:
                     tar_mb = tar_ds.getmembers()
                     file_list = [mb.name for mb in tar_mb]
-                name = list(filter(regex.match, file_list))[0]
+                name = list(filter(regex_fct.match, file_list))[0]
                 tarinfo = tar_ds.getmember(name)
-                file_str = tar_ds.extractfile(tarinfo).read()
+                file_str = tar_ds.extractfile(tarinfo).read()  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
         elif ext.endswith("zip"):
             with zipfile.ZipFile(archive_path) as zip_ds:
                 if file_list is None:
                     file_list = [f.filename for f in zip_ds.filelist]
-                name = list(filter(regex.match, file_list))[0]
+                name = list(filter(regex_fct.match, file_list))[0]
                 file_str = zip_ds.read(name)
 
         elif ext.endswith("tar.gz"):
@@ -200,7 +205,10 @@ def read_archived_file(
 
 
 def read_archived_xml(
-    archive_path: AnyPathStrType, regex: str = None, file_list: list = None, **kwargs
+    archive_path: AnyPathStrType,
+    regex: str,
+    file_list: list[str] | None = None,
+    **kwargs,
 ) -> etree._Element:
     """
     Read archived XML from :code:`zip` or :code:`tar` archives.
@@ -221,13 +229,17 @@ def read_archived_xml(
         >>> read_archived_xml(arch_path, file_regex)
         <Element LANDSAT_METADATA_FILE at 0x1c90007f8c8>
     """
-    xml_bytes = read_archived_file(archive_path, regex=regex, file_list=file_list)
+    xml_bytes = read_archived_file(
+        archive_path,
+        regex=regex,
+        file_list=file_list,
+    )
 
     return etree.fromstring(xml_bytes)
 
 
 def read_archived_html(
-    archive_path: AnyPathStrType, regex: str, file_list: list = None
+    archive_path: AnyPathStrType, regex: str, file_list: list[str] | None = None
 ) -> html.HtmlElement:
     """
     Read archived HTML from :code:`zip` or :code:`tar` archives.
@@ -256,7 +268,7 @@ def read_archived_html(
 def archive(
     folder_path: AnyPathStrType,
     archive_path: AnyPathStrType,
-    fmt: str = "zip",
+    fmt: Literal["zip", "tar", "gztar", "bztar", "xztar"] = "zip",
 ) -> AnyPathType:
     """
     Archives a folder recursively.
@@ -264,7 +276,7 @@ def archive(
     Args:
         folder_path (AnyPathStrType): Folder to archive
         archive_path (AnyPathStrType): Archive path, with or without extension
-        fmt (str): Format of the archive, used by :code:`shutil.make_archive`. Choose between [zip, tar, gztar, bztar, xztar]
+        fmt (Literal["zip", "tar", "gztar", "bztar", "xztar"]): Format of the archive, used by :code:`shutil.make_archive`. Choose between [zip, tar, gztar, bztar, xztar]
 
     Returns:
         str: Archive filename
@@ -281,7 +293,7 @@ def archive(
     tmp_dir = None
     if path.is_cloud_path(folder_path):
         tmp_dir = tempfile.TemporaryDirectory()
-        folder_path = folder_path.download_to(tmp_dir.name)
+        folder_path = folder_path.download_to(tmp_dir.name)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
 
     # Shutil make_archive needs a path without extension
     archive_base = os.path.splitext(archive_path)[0]
@@ -302,7 +314,7 @@ def archive(
 
 def add_to_zip(
     zip_path: AnyPathStrType,
-    dirs_to_add: list | AnyPathStrType,
+    dirs_to_add: list[AnyPathStrType] | AnyPathStrType,
 ) -> AnyPathType:
     """
     Add folders to an already existing zip file (recursively).
@@ -324,7 +336,7 @@ def add_to_zip(
 
     # If the zip is on the cloud, cache it (zipfile doesn't like cloud paths)
     if path.is_cloud_path(zip_path):
-        zip_path = AnyPath(zip_path.fspath)
+        zip_path = AnyPath(zip_path.fspath)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
 
     # Check if existing zipfile
     if not zip_path.is_file():
@@ -352,7 +364,7 @@ def add_to_zip(
             )
             tmp = tempfile.TemporaryDirectory()
             if os.path.isfile(dir_to_add):
-                dir_to_add = extract_file(dir_to_add, tmp.name)
+                dir_to_add = str(extract_file(dir_to_add, tmp.name))
 
             for root, _, files in os.walk(dir_to_add):
                 base_path = os.path.join(dir_to_add, "..")
@@ -375,7 +387,7 @@ def add_to_zip(
     return zip_path
 
 
-def get_archived_file_list(archive_path: AnyPathStrType) -> list:
+def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
     """
     Get the list of all the files contained in an archive.
     Only works with .zip and .tar files.
@@ -384,7 +396,7 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list:
         archive_path (AnyPathStrType): Archive path
 
     Returns:
-        list: All files contained in the given archive
+        list[str]: All files contained in the given archive
 
     Example:
         >>> arch_path = 'D:/path/to/zip.zip'
@@ -418,9 +430,9 @@ def get_archived_path(
     regex: str,
     as_list: bool = False,
     case_sensitive: bool = False,
-    file_list: list = None,
+    file_list: list[str] | None = None,
     **kwargs,
-) -> list | AnyPathType:
+) -> str | list[str]:
     """
     Get archived files path from inside the archive.
     Only works with .zip and .tar files.
@@ -438,7 +450,7 @@ def get_archived_path(
         file_list (list): List of files to get archived from. Optional, if not given it will be re-computed.
 
     Returns:
-        list | AnyPathType: Path from inside the zipfile
+        str | list[str]: Path from inside the zipfile
 
     Example:
         >>> arch_path = 'D:/path/to/zip.zip'
@@ -463,7 +475,7 @@ def get_archived_path(
 
     # Convert to str if needed
     if not as_list:
-        archived_band_paths = archived_band_paths[0]
+        return archived_band_paths[0]
 
     return archived_band_paths
 
@@ -472,9 +484,9 @@ def get_archived_rio_path(
     archive_path: AnyPathStrType,
     regex: str,
     as_list: bool = False,
-    file_list: list = None,
+    file_list: list[str] | None = None,
     **kwargs,
-) -> list | AnyPathType:
+) -> str | list[str]:
     """
     Get archived file path from inside the archive, to be read with rasterio:
 
@@ -500,7 +512,7 @@ def get_archived_rio_path(
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
     Returns:
-        list | AnyPathType: Band path that can be read by rasterio
+        str | list[str]: Band path that can be read by rasterio
 
     Example:
         >>> arch_path = 'D:/path/to/zip.zip'
@@ -523,7 +535,7 @@ def get_archived_rio_path(
         raise TypeError("Only .zip and .tar files can be read from inside its archive.")
 
     # Search for file
-    archived_band_paths = get_archived_path(
+    archived_band_paths: Any = get_archived_path(
         archive_path, regex=regex, as_list=True, file_list=file_list
     )
 

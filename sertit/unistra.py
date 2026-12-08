@@ -17,16 +17,22 @@
 Unistra tools
 """
 
+from __future__ import annotations
+
 import configparser
 import logging
 import os
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sertit import AnyPath, s3
 from sertit.logs import SU_NAME
 from sertit.s3 import USE_S3_STORAGE, temp_s3
-from sertit.types import AnyPathType
+
+if TYPE_CHECKING:
+    from sertit.types import AnyPathType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -77,7 +83,7 @@ def s3_env(*args, **kwargs):
 
 
 @contextmanager
-def unistra_s3() -> None:
+def unistra_s3() -> Generator[None]:
     """
     Initialize a temporary S3 environment, as a context manager, with the Unistra endpoint
 
@@ -137,8 +143,9 @@ def define_s3_client():
 
     """
     _set_aws_file_path()
-    profile_arg = {"profile_name": "unistra"} if does_unistra_profile_exist() else {}
-    return s3.define_s3_client(endpoint=UNISTRA_S3_ENDPOINT, **profile_arg)
+    if does_unistra_profile_exist():
+        return s3.define_s3_client(endpoint=UNISTRA_S3_ENDPOINT, profile_name="unistra")
+    return s3.define_s3_client(endpoint=UNISTRA_S3_ENDPOINT)
 
 
 def get_geodatastore() -> AnyPathType:
@@ -186,10 +193,9 @@ def does_unistra_profile_exist() -> bool:
     """
     config = configparser.ConfigParser()
     default_credentials_path = Path.home() / ".aws" / "credentials"
-    credentials_path = os.getenv(
-        "AWS_SHARED_CREDENTIALS_FILE", str(default_credentials_path)
+    credentials_path = AnyPath(
+        os.getenv("AWS_SHARED_CREDENTIALS_FILE", str(default_credentials_path))
     )
-    credentials_path = AnyPath(credentials_path)
     if not credentials_path.exists():
         return False
     else:  # pragma: no cover

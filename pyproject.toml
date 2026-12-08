@@ -110,6 +110,43 @@ ignore = ["E501"]
 # Preserve types, even if a file imports `from __future__ import annotations`.
 keep-runtime-typing = true
 
+# ty (https://github.com/astral-sh/ty) type-checker options
+[tool.ty.analysis]
+# Optional modules that are not installed in the base environment (guarded
+# at runtime with ``@requires`` / ``try`` blocks). Their symbols are treated
+# as ``Any`` so that unresolvable imports don't cascade into spurious
+# downstream diagnostics.
+replace-imports-with-any = [
+    "fiona",
+    "fiona.**",
+    "py7zr",
+    "arcpy",
+]
+# Submodules of installed C-extension packages that ty cannot resolve as
+# importable members (no usable stubs). Suppress the import diagnostics.
+allowed-unresolved-imports = [
+    "lxml.etree",
+    "lxml.html",
+    "rasterio._err",
+    "rasterio.shutil",
+]
+
+[tool.ty.src]
+# ``ci/`` holds the test suite and CI helpers, which are not part of the
+# distributed ``sertit`` package; keep type-checking scoped to the library.
+exclude = ["ci"]
+
+# mypy options (optional, local type-checking; not part of the CI gate)
+[tool.mypy]
+python_version = "3.11"
+# The library is typed but many optional geospatial dependencies ship no
+# type information (rasterio, geoutils, xdem, pyogrio, ...) or none at all
+# (arcpy, fiona, py7zr). Ignore their missing stubs rather than cascade
+# unresolvable imports into spurious downstream diagnostics.
+ignore_missing_imports = true
+# Untyped function bodies are not checked by default; keep the default.
+check_untyped_defs = false
+
 # Pytest options
 [tool.pytest.ini_options]
 log_cli = true
