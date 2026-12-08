@@ -19,7 +19,7 @@
 """
 
 try:
-    from cloudpathlib import AnyPath
+    from upath import UPath as AnyPath
 
     AnyPath = AnyPath
 except ImportError:

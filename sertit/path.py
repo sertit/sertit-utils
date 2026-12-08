@@ -154,7 +154,9 @@ def real_rel_path(raw_path: AnyPathStrType, start: AnyPathStrType) -> AnyPathTyp
     raw_path = AnyPath(raw_path)
     start = AnyPath(start)
     if not is_cloud_path(raw_path) and not is_cloud_path(start):
-        rel_path = AnyPath(os.path.relpath(raw_path.parent, start), raw_path.name)
+        rel_path = AnyPath(
+            os.path.relpath(str(raw_path.parent), str(start)), raw_path.name
+        )
     else:
         rel_path = raw_path
 
@@ -219,7 +221,16 @@ def get_filename(
     if any([str(file_path).endswith(ext) for ext in multi_exts]):
         filename = file_path.name.split(".")[0]
     else:
-        if file_path.is_dir():
+        try:
+            is_dir = file_path.is_dir()
+        except PermissionError:
+            # A cloud path without usable storage options can't be probed:
+            # treat it as a file, like a non-existing folder (see WARNING above)
+            if not is_cloud_path(file_path):
+                raise
+            is_dir = False
+
+        if is_dir:
             # Manage correctly the cases like HLS.L30.T42RVR.2022240T055634.v2.0 folders (keep the last .0)
             filename = file_path.name
 
@@ -521,16 +532,37 @@ def is_cloud_path(path: AnyPathStrType) -> bool:
         False
     """
     try:
-        from cloudpathlib import CloudPath
+        from upath.implementations.cloud import CloudPath
 
         return isinstance(AnyPath(path), CloudPath)
     except Exception:
         return False
 
 
+def warn_cloud_path_as_str(path_: Any) -> None:
+    """
+    Warn if a cloud path is passed as a string instead of a :code:`UPath` object.
+
+    String cloud paths are handled by GDAL, while :code:`UPath` objects go
+    through fsspec with the storage options the path carries (endpoint,
+    credentials, profile), which also enables multi-endpoint setups.
+
+    Args:
+        path_ (Any): Path to check. Non-string inputs are ignored.
+
+    Example:
+        >>> warn_cloud_path_as_str("some/local/file.txt")  # Local path: no warning
+    """
+    if isinstance(path_, str) and is_cloud_path(path_):
+        LOGGER.warning(
+            f"Cloud path given as str: {path_}. It will be handled by GDAL. "
+            "Pass a UPath object (sertit.AnyPath) carrying its storage options to use fsspec."
+        )
+
+
 def is_path(path: Any) -> bool:
     """
-    Determine whether the given object is a valid path (a string, a :code:`pathlib.Path` or a :code:`CloudPath`).
+    Determine whether the given object is a valid path (a string, a :code:`pathlib.Path` or a :code:`UPath`).
 
     Args:
         path (Any): Object to check
@@ -546,7 +578,7 @@ def is_path(path: Any) -> bool:
     """
     from pathlib import Path
 
-    from cloudpathlib import CloudPath
+    from upath.implementations.cloud import CloudPath
 
     return isinstance(path, (str, Path, CloudPath))
 

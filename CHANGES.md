@@ -12,11 +12,21 @@
    - Remove kwargs in `geometry.buffer`
 - **BREAKING CHANGES**: Drop `rasters.reproject`'s `ortho_path` to better comply with dask workflows (writing parts should be kept outside of functions) ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
+- **BREAKING CHANGES**: Switch cloud paths from `cloudpathlib` to `universal_pathlib` (UPath) ([#4](https://github.com/sertit/sertit-utils/issues/4))
+   - `AnyPath` now returns `UPath` instances; drop `s3.S3Client`: use `UPath` for cloud paths and configure access with `s3.define_s3_client()` / `s3.s3_args()`
+   - Cloud paths carry their own storage options (no more injection at import): build them with `s3.s3_storage_options()`
+   - `in_house_s3_configs`: key `"cloudpathlib"` renamed to `"s3fs"`, and `profile_name` to s3fs's `profile`
+   - `s3.s3_env` and `s3.temp_s3` export the resolved S3 configuration as standard `AWS_*` environment variables within their scope, so bare cloud paths work inside them (anonymous access is not bridged)
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))
 - **ENH: Factorise optional requirements through a decorator**
+- **ENH: Open `rasters.read` inputs with `geoutils.open_raster`**: cloud `UPath`s are read through fsspec with the storage options they carry (multi-endpoint and multi-credential support); cloud paths given as `str` warn to prefer a `UPath`
+- **ENH: Multi-endpoint and multi-credential support for cloud vectors**: `vectors.read` applies the per-path `storage_options` to GDAL config options in a temporary environment, restored on exit
 - **ENH: Create `archives` module, moving archive-related functions from `files` and `path`** ([#84](https://github.com/sertit/sertit-utils/issues/84))
    - Archive functions are kept in `files` and `path` as deprecated wrappers, to be removed in 2.1.0 (new `misc.deprecate` decorator)
 - **ENH: Improve typing** ([#74](https://github.com/sertit/sertit-utils/issues/74))
+- FIX: `s3.temp_s3` and `s3.s3_env` restore the pre-existing GDAL config and environment variables on exit (previously leaked)
+- FIX: `files.remove` recursively removes cloud directories (previously silently failed)
+- FIX: `archives.add_to_zip` updates the cloud zip in place (download, append, upload back) and cleans the local copy instead of leaking it (previously: cloud zip left untouched)
 - FIX: Better argument handling in `dask.get_or_create_dask_client`
 - FIX: Don't propagate kwargs to functions that cannot handle them ([#71](https://github.com/sertit/sertit-utils/issues/71))
     - New `misc.strip_kwargs` decorator: keyword arguments rejected by the engine are warned and dropped (instead of raising)
@@ -26,8 +36,9 @@
 - FIX: `reproject`: in-memory fallback raised a `TypeError` (comparison of the exception object with a string)
 - FIX: `logs.reset_logging` set the non-existent `manager.disabled` attribute instead of `manager.disable`
 - FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
-- CI: Add `ty` (type checker) to pre-commit
+- DEPS: Move `s3fs` from `dask` extra to base dependencies
 - DOC: Various updates and corrections ([#30(https://github.com/sertit/sertit-utils/issues/30))
+- CI: Add `ty` (type checker) to pre-commit
 - CI: Test correctly minimal and optional deps
 - CI: Test dask laziness at function level rather than test level ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - CI: De-duplicate CI files between `rasters` and `rasters_rio`

@@ -67,12 +67,12 @@ def s3_env(*args, **kwargs):
 
     Example:
         >>> from sertit.unistra import s3_env
-        >>> from sertit import AnyPath
         >>> @s3_env
-        ... def file_exists(path: str):
-        ...     pth = AnyPath(path)
-        ...     print(pth.exists())
-        >>> file_exists("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
+        ... def is_readable(path: str):
+        ...     import rasterio
+        ...     with rasterio.open(path) as src:
+        ...         return src.count > 0
+        >>> is_readable("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
         True
     """
     _set_aws_file_path()
@@ -104,12 +104,12 @@ def unistra_s3() -> Generator[None]:
 
     Example:
         >>> from sertit.unistra import unistra_s3
-        >>> from sertit import AnyPath
-        >>> def file_exists(path: str):
+        >>> def is_readable(path: str):
         ...     with unistra_s3():
-        ...         pth = AnyPath(path)
-        ...         print(pth.exists())
-        >>> file_exists("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
+        ...         import rasterio
+        ...         with rasterio.open(path) as src:
+        ...             return src.count > 0
+        >>> is_readable("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
         True
     """
     _set_aws_file_path()
@@ -139,7 +139,7 @@ def define_s3_client():
     You can use the ready-to-use environments provided by Sertit, or ask for S3 credentials.
 
     Returns:
-        cloudpathlib.S3Client: The Unistra S3 client, set as the default client
+        s3fs.S3FileSystem: The Unistra S3 filesystem, registered in the fsspec cache
 
     """
     _set_aws_file_path()
@@ -168,9 +168,16 @@ def get_geodatastore() -> AnyPathType:
         s3://sertit-geodatastore
     """
     if int(os.getenv(s3.USE_S3_STORAGE, 0)):
-        # Define S3 client for S3 paths
-        define_s3_client()
-        return AnyPath("s3://sertit-geodatastore")
+        # Point the AWS config/credentials files to the X: secrets when present,
+        # so the profile lookup below resolves the same credentials as s3fs
+        _set_aws_file_path()
+        return AnyPath(
+            "s3://sertit-geodatastore",
+            **s3.s3_storage_options(
+                endpoint=UNISTRA_S3_ENDPOINT,
+                profile_name="unistra" if does_unistra_profile_exist() else None,
+            ),
+        )
     else:
         try:
             db_dir = AnyPath(get_db2_path(), "BASES_DE_DONNEES")
@@ -199,7 +206,7 @@ def does_unistra_profile_exist() -> bool:
     if not credentials_path.exists():
         return False
     else:  # pragma: no cover
-        config.read(credentials_path)
+        config.read(str(credentials_path))
         return "unistra" in config.sections()
 
 

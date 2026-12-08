@@ -17,6 +17,7 @@
 
 import os
 from datetime import date, datetime
+from uuid import uuid4
 
 import numpy as np
 import pytest
@@ -60,6 +61,23 @@ def test_cp_rm(tmp_path):
 
     # Assert tempfile is empty
     assert os.listdir(tmp_path) == empty_tmp
+
+
+@s3_env
+def test_remove_cloud_dir():
+    """Cloud directories are removed recursively through fsspec"""
+    scratch = files_path() / f"test_remove_cloud_dir_{uuid4().hex[:8]}"
+    try:
+        (scratch / "sub" / "deep").mkdir(parents=True)
+        (scratch / "sub" / "deep" / "f.txt").write_text("x")
+        assert scratch.is_dir()
+
+        files.remove(scratch)
+
+        assert not scratch.exists()
+    finally:
+        if scratch.exists():
+            scratch.fs.rm(str(scratch), recursive=True)
 
 
 @s3_env

@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from lxml import etree, html
 from tqdm import tqdm
 
-from sertit import AnyPath, path
+from sertit import AnyPath, path, s3
 from sertit.logs import SU_NAME
 
 if TYPE_CHECKING:
@@ -88,29 +88,39 @@ def extract_file(
             top_level_files[0]
         ):
             arch.extractall(archive_output.parent)
-            archive_output.parent.joinpath(top_level_files[0]).rename(archive_output)  # ty: ignore[invalid-argument-type]
+            archive_output.parent.joinpath(top_level_files[0]).rename(archive_output)
         else:
             arch.extractall(archive_output)
 
     # Manage archive type
-    if file_path.suffix == ".zip":
-        with zipfile.ZipFile(file_path, "r") as zip_file:
-            extract_sub_dir(zip_file, zip_file.namelist())
-    elif file_path.suffix == ".tar" or file_path.suffixes == [".tar", ".gz"]:
-        with tarfile.open(file_path, "r") as tar_file:
-            extract_sub_dir(tar_file, tar_file.getnames())
-    elif file_path.suffix == ".7z":
-        try:  # pragma: no cover
-            import py7zr
+    tmp_dir = None
+    if path.is_cloud_path(file_path):
+        # zipfile/tarfile/py7zr can't read cloud paths
+        tmp_dir = tempfile.TemporaryDirectory()
+        file_path = AnyPath(s3.download(file_path, Path(tmp_dir.name) / file_path.name))
 
-            with py7zr.SevenZipFile(file_path, "r") as z7_file:
-                extract_sub_dir(z7_file, z7_file.getnames())
-        except ModuleNotFoundError as exc:
-            raise TypeError("Please install 'py7zr' to extract .7z files") from exc
-    else:
-        raise TypeError(
-            f"Only .zip, .tar, .tar.gz and .7z files can be extracted, not {file_path}"
-        )
+    try:
+        if file_path.suffix == ".zip":
+            with zipfile.ZipFile(str(file_path), "r") as zip_file:
+                extract_sub_dir(zip_file, zip_file.namelist())
+        elif file_path.suffix == ".tar" or file_path.suffixes == [".tar", ".gz"]:
+            with tarfile.open(str(file_path), "r") as tar_file:
+                extract_sub_dir(tar_file, tar_file.getnames())
+        elif file_path.suffix == ".7z":
+            try:  # pragma: no cover
+                import py7zr
+
+                with py7zr.SevenZipFile(file_path, "r") as z7_file:
+                    extract_sub_dir(z7_file, z7_file.getnames())
+            except ModuleNotFoundError as exc:
+                raise TypeError("Please install 'py7zr' to extract .7z files") from exc
+        else:
+            raise TypeError(
+                f"Only .zip, .tar, .tar.gz and .7z files can be extracted, not {file_path}"
+            )
+    finally:
+        if tmp_dir is not None:
+            tmp_dir.cleanup()
 
     return archive_output
 
@@ -139,7 +149,7 @@ def extract_files(
     progress_bar = tqdm(archives)
     extracts = []
     for arch in progress_bar:
-        progress_bar.set_description(f"Extracting product {os.path.basename(arch)}")
+        progress_bar.set_description(f"Extracting product {AnyPath(arch).name}")
         extracts.append(extract_file(arch, output, overwrite))
 
     return extracts
@@ -163,17 +173,32 @@ def read_archived_file(
     """
     archive_path = AnyPath(archive_path)
 
+    # Use this fct to manage tar.gz files (.suffix only returns .gz)
+    # Refuse unsupported formats before downloading: cloud downloads are expensive
+    ext = path.get_ext(archive_path)
+    if ext.endswith("tar.gz"):
+        raise TypeError(
+            ".tar.gz files are too slow to read from inside the archive. Please extract them instead."
+        )
+    if not ext.endswith(("tar", "zip")):
+        # use 'endswith' to handle cases like SAFE.zip...
+        raise TypeError("Only .zip and .tar files can be read from inside its archive.")
+
+    tmp_dir = None
+    if path.is_cloud_path(archive_path):
+        # tarfile/zipfile can't read cloud paths
+        tmp_dir = tempfile.TemporaryDirectory()
+        archive_path = AnyPath(
+            s3.download(archive_path, Path(tmp_dir.name) / archive_path.name)
+        )
+
     # Compile regex
     regex_fct = re.compile(regex)
 
     # Open tar and zip XML
     try:
-        # Use this fct to manage tar.gz files (.suffix only returns .gz)
-        ext = path.get_ext(archive_path)
-
-        # use 'ext.endswith' to handle cases like SAFE.zip...
         if ext.endswith("tar"):
-            with tarfile.open(archive_path) as tar_ds:
+            with tarfile.open(str(archive_path)) as tar_ds:
                 # file_list is not very useful for TAR files...
                 if file_list is None:
                     tar_mb = tar_ds.getmembers()
@@ -181,25 +206,19 @@ def read_archived_file(
                 name = list(filter(regex_fct.match, file_list))[0]
                 tarinfo = tar_ds.getmember(name)
                 file_str = tar_ds.extractfile(tarinfo).read()  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
-        elif ext.endswith("zip"):
-            with zipfile.ZipFile(archive_path) as zip_ds:
+        else:  # "zip" (refused formats were checked above)
+            with zipfile.ZipFile(str(archive_path)) as zip_ds:
                 if file_list is None:
                     file_list = [f.filename for f in zip_ds.filelist]
                 name = list(filter(regex_fct.match, file_list))[0]
                 file_str = zip_ds.read(name)
-
-        elif ext.endswith("tar.gz"):
-            raise TypeError(
-                ".tar.gz files are too slow to read from inside the archive. Please extract them instead."
-            )
-        else:
-            raise TypeError(
-                "Only .zip and .tar files can be read from inside its archive."
-            )
     except IndexError as exc:
         raise FileNotFoundError(
             f"Impossible to find file {regex} in {path.get_filename(archive_path)}"
         ) from exc
+    finally:
+        if tmp_dir is not None:
+            tmp_dir.cleanup()
 
     return file_str
 
@@ -293,16 +312,16 @@ def archive(
     tmp_dir = None
     if path.is_cloud_path(folder_path):
         tmp_dir = tempfile.TemporaryDirectory()
-        folder_path = folder_path.download_to(tmp_dir.name)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+        folder_path = s3.download(folder_path, tmp_dir.name)
 
     # Shutil make_archive needs a path without extension
-    archive_base = os.path.splitext(archive_path)[0]
+    archive_base = os.path.splitext(str(archive_path))[0]
 
     # Archive the folder
     archive_fn = shutil.make_archive(
         archive_base,
         format=fmt,
-        root_dir=folder_path.parent,
+        root_dir=str(folder_path.parent),
         base_dir=folder_path.name,
     )
 
@@ -324,7 +343,8 @@ def add_to_zip(
         dirs_to_add (list | AnyPathStrType): Directories to add
 
     Returns:
-        AnyPathType: Updated zip_path
+        AnyPathType: Updated zip_path (cloud zips are updated in place: downloaded,
+        updated and uploaded back, no local copy is kept)
 
     Example:
         >>> zip_path = 'D:/path/to/zip.zip'
@@ -334,13 +354,18 @@ def add_to_zip(
     """
     zip_path = AnyPath(zip_path)
 
-    # If the zip is on the cloud, cache it (zipfile doesn't like cloud paths)
+    # If the zip is on the cloud, download it (zipfile doesn't like cloud paths):
+    # it is uploaded back once updated, so the returned cloud path stays valid
+    # and no local copy is left behind
+    tmp_zip = None
+    local_path = zip_path
     if path.is_cloud_path(zip_path):
-        zip_path = AnyPath(zip_path.fspath)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+        tmp_zip = tempfile.TemporaryDirectory()
+        local_path = Path(s3.download(zip_path, Path(tmp_zip.name) / zip_path.name))
 
     # Check if existing zipfile
-    if not zip_path.is_file():
-        raise FileNotFoundError(f"Non-existing {zip_path}")
+    if not local_path.is_file():
+        raise FileNotFoundError(f"Non-existing {local_path}")
 
     # Convert to list if needed
     if not isinstance(dirs_to_add, list):
@@ -348,19 +373,24 @@ def add_to_zip(
 
     # Add all folders to the existing zip
     # Forced to use ZipFile because make_archive only works with one folder and not existing zipfile
-    with zipfile.ZipFile(zip_path, "a") as zip_file:
+    with zipfile.ZipFile(str(local_path), "a") as zip_file:
         progress_bar = tqdm(dirs_to_add)
         for dir_to_add_path in progress_bar:
             # Just to be sure, use str instead of Paths
             if isinstance(dir_to_add_path, Path):
                 dir_to_add = str(dir_to_add_path)
             elif path.is_cloud_path(dir_to_add_path):
-                dir_to_add = dir_to_add_path.fspath
+                tmp_dir = tempfile.TemporaryDirectory()
+                dir_to_add = str(
+                    s3.download(
+                        dir_to_add_path, Path(tmp_dir.name) / dir_to_add_path.name
+                    )
+                )
             else:
                 dir_to_add = dir_to_add_path
 
             progress_bar.set_description(
-                f"Adding {os.path.basename(dir_to_add)} to {os.path.basename(zip_path)}"
+                f"Adding {os.path.basename(str(dir_to_add))} to {os.path.basename(str(local_path))}"
             )
             tmp = tempfile.TemporaryDirectory()
             if os.path.isfile(dir_to_add):
@@ -384,6 +414,11 @@ def add_to_zip(
             # Clean tmp
             tmp.cleanup()
 
+    if tmp_zip is not None:
+        # Upload the updated zip back to the cloud and clean the local copy
+        zip_path.fs.put_file(str(local_path), str(zip_path))
+        tmp_zip.cleanup()
+
     return zip_path
 
 
@@ -404,23 +439,36 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
         ['file_1.txt', 'file_2.tif', 'file_3.xml', 'file_4.geojson']
     """
     archive_path = AnyPath(archive_path)
-    if archive_path.suffix == ".zip":
-        try:
-            with zipfile.ZipFile(archive_path) as zip_ds:
-                file_list = [f.filename for f in zip_ds.filelist]
-        except zipfile.BadZipFile as ex:  # pragma: no cover
-            raise zipfile.BadZipFile(
-                f"Impossible to open archive: {archive_path}"
-            ) from ex
-    else:
-        try:
-            with tarfile.open(archive_path) as tar_ds:
-                tar_mb = tar_ds.getmembers()
-                file_list = [mb.name for mb in tar_mb]
-        except tarfile.ReadError as ex:  # pragma: no cover
-            raise tarfile.ReadError(
-                f"Impossible to open archive: {archive_path}"
-            ) from ex
+
+    tmp_dir = None
+    if path.is_cloud_path(archive_path):
+        # zipfile/tarfile can't read cloud paths
+        tmp_dir = tempfile.TemporaryDirectory()
+        archive_path = AnyPath(
+            s3.download(archive_path, Path(tmp_dir.name) / archive_path.name)
+        )
+
+    try:
+        if archive_path.suffix == ".zip":
+            try:
+                with zipfile.ZipFile(str(archive_path)) as zip_ds:
+                    file_list = [f.filename for f in zip_ds.filelist]
+            except zipfile.BadZipFile as ex:  # pragma: no cover
+                raise zipfile.BadZipFile(
+                    f"Impossible to open archive: {archive_path}"
+                ) from ex
+        else:
+            try:
+                with tarfile.open(str(archive_path)) as tar_ds:
+                    tar_mb = tar_ds.getmembers()
+                    file_list = [mb.name for mb in tar_mb]
+            except tarfile.ReadError as ex:  # pragma: no cover
+                raise tarfile.ReadError(
+                    f"Impossible to open archive: {archive_path}"
+                ) from ex
+    finally:
+        if tmp_dir is not None:
+            tmp_dir.cleanup()
 
     return file_list
 

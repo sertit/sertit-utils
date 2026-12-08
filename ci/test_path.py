@@ -15,6 +15,7 @@
 # limitations under the License.
 """Script testing the files"""
 
+import logging
 import os
 import tempfile
 
@@ -262,8 +263,19 @@ def test_get_file_in_dir():
         )
 
 
-def test_cloud_path(tmp_path):
+def test_cloud_path(tmp_path, caplog):
     """Test cloud path"""
     ci.assert_val(path.is_cloud_path(tmp_path), False, "Local dir")
+    ci.assert_val(path.is_path(AnyPath(str(tmp_path / "x.tif"))), True, "Local UPath")
     ci.assert_val(path.is_cloud_path("s3://test"), True, "Cloud dir")
     ci.assert_val(path.is_cloud_path(1), False, "Not a path")
+
+    # Cloud path given as str warns to prefer a UPath, everything else is silent
+    with caplog.at_level(logging.WARNING):
+        path.warn_cloud_path_as_str("s3://test")
+        assert "Cloud path given as str" in caplog.text
+        caplog.clear()
+        path.warn_cloud_path_as_str(AnyPath("s3://test"))
+        path.warn_cloud_path_as_str(tmp_path)
+        path.warn_cloud_path_as_str(1)
+        assert "Cloud path given as str" not in caplog.text

@@ -79,7 +79,6 @@ from sertit.types import (
     AnyPathStrType,
     AnyPathType,
     AnyRasterType,
-    AnyRioDatasetType,
     AnyVectorType,
     AnyXrDataStructure,
     is_iterable,
@@ -138,7 +137,7 @@ def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Allows a function to ingest AnyRasterType and convert it into a xr.DataArray:
 
-    - a path (:code:`Path`, :code:`CloudPath` or :code:`str`)
+    - a path (:code:`Path`, :code:`UPath` or :code:`str`)
     - a :code:`xarray.Dataset` or a :code:`xarray.DataArray`
     - a :code:`rasterio.DatasetWriter` or :code:`rasterio.DatasetReader`
     - :code:`rasterio` dataset after reading, its array and metadata: (np.ndarray, dict)
@@ -564,19 +563,17 @@ def crop(
     return crop_xda
 
 
-def __read__any_raster_to_rio_ds(
+def __read__any_raster(
     function: Callable[..., Any],
 ) -> Callable[..., Any]:
     """
-    Specific declination of rasters_rio.any_raster_to_rio_ds for this specific case, handling the xarray object differently.
+    Normalize the input of a raster reading function from AnyRasterType:
 
-    Allows a function to ingest AnyRasterType and convert it into a rasterio.DatasetReader:
-
-    - a path (:code:`Path`, :code:`CloudPath` or :code:`str`)
-    - a :code:`rasterio.DatasetWriter` or :code:`rasterio.DatasetReader`
-    - :code:`rasterio` dataset after reading, its array and metadata: (np.ndarray, dict)
-
-    But returns directly any xarray object
+    - :code:`rasterio` dataset after reading, its array and metadata: (np.ndarray, dict), converted to xarray
+    - a :code:`xarray` object, returned as is
+    - a path (:code:`Path`, :code:`UPath` or :code:`str`) or a :code:`rasterio` dataset, passed to the
+      decorated function that opens it with :code:`geoutils.open_raster` (:code:`UPath` objects go
+      through fsspec with the storage options they carry, strings through GDAL)
 
     Args:
         function (Callable): Function to decorate
@@ -586,9 +583,9 @@ def __read__any_raster_to_rio_ds(
 
     Example:
         >>> # Create mock function
-        >>> @__read__any_raster_to_rio_ds
-        ... def fct(ds):
-        ...     read(ds)
+        >>> @__read__any_raster
+        ... def fct(raster):
+        ...     read(raster)
         >>>
         >>> # Test the two ways
         >>> read1 = fct("path/to/raster.tif")
@@ -603,25 +600,17 @@ def __read__any_raster_to_rio_ds(
     @wraps(function)
     def wrapper(any_raster_type: AnyRasterType, *args, **kwargs) -> Any:
         """
-        any_raster_to_rio_ds wrapper
+        any_raster wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path or its dataset
+            any_raster_type (AnyRasterType): Raster path, dataset, array + metadata or xarray
             *args: args
             **kwargs: kwargs
 
         Returns:
             Any: regular output
         """
-        # Input is a path: open it with rasterio
-        if path.is_path(any_raster_type):
-            # GOTCHA: rasterio and cloudpathlib are not really compatible, so passing a CloudPath directly to rasterio (without turning it into a string) with cache the file!
-            # This is really not ideal, so use the string conversion instead
-            import rasterio
-
-            with rasterio.open(str(any_raster_type)) as ds:
-                out = function(ds, *args, **kwargs)
         # Input is a tuple: we consider it's composed of an output of rasterio.read function, a numpy array and a metadata dict
-        elif isinstance(any_raster_type, tuple):
+        if isinstance(any_raster_type, tuple):
             try:
                 arr, meta = any_raster_type
                 assert isinstance(arr, np.ndarray)
@@ -647,7 +636,7 @@ def __read__any_raster_to_rio_ds(
         elif isinstance(any_raster_type, (xr.DataArray, xr.Dataset)):
             out = any_raster_type
 
-        # Run the fct directly on the input (which should be a rasterio Dataset). If not, this will fail and it's expected.
+        # Paths and rasterio datasets are passed to the function, which opens them with geoutils
         else:
             out = function(any_raster_type, *args, **kwargs)
         return out
@@ -829,9 +818,9 @@ def __handle_dtype(xda: AnyXrDataStructure, as_type) -> AnyXrDataStructure:
     return xda
 
 
-@__read__any_raster_to_rio_ds
+@__read__any_raster
 def read(
-    ds: AnyRioDatasetType,
+    ds: AnyRasterType,
     resolution: float
     | tuple[float | None, float | None]
     | list[float | None]
@@ -859,6 +848,10 @@ def read(
     - None, in which case the dataset resolution will be used
 
     Uses `geoutils.open_raster <https://geoutils.readthedocs.io/en/latest/gen_modules/geoutils.open_raster.html>`_.
+    Cloud :code:`UPath` objects are read through fsspec with the storage options
+    they carry, while :code:`str` and :code:`rasterio.Dataset` inputs (reopened from
+    their file name) go through GDAL. For cloud inputs, the :code:`source` encoding
+    is set to the full URI.
 
     Args:
         ds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
@@ -872,7 +865,7 @@ def read(
         indexes (int | list[int] | None): Indexes of the band to load. Load the whole array if None. Starts at 1 like GDAL.
         as_type (str | np.dtype | None): Type in which to load the array
         **kwargs: Optional keyword arguments to pass into :code:`geoutils.open_raster` (i.e. :code:`chunks`).
-            Open options the driver doesn't support are warned by GDAL.
+            Options unsupported by the engine are handled by it (e.g. warned by GDAL).
 
     Returns:
         AnyXrDataStructure: Masked xarray corresponding to the raster data and its metadata
@@ -917,13 +910,22 @@ def read(
     else:
         need_reproj = True
 
+    # Resolve what geoutils opens: paths are passed through as is (UPath objects go
+    # through fsspec with the storage options they carry, strings through GDAL),
+    # rasterio datasets are reopened from their file name
+    if path.is_path(ds):
+        path.warn_cloud_path_as_str(ds)
+        raster_src: AnyPathStrType = ds  # ty: ignore[invalid-assignment]
+    else:
+        raster_src = str(ds.name)  # ty: ignore[missing-union-attribute]
+
     with contextlib.ExitStack() as es:
         try:
             xda = es.enter_context(
                 gu.open_raster(
-                    ds.name,
+                    raster_src,  # ty: ignore[invalid-argument-type]
                     downsample=downsample,  # ty: ignore[invalid-argument-type]
-                    data_name=path.get_filename(ds.name),
+                    data_name=path.get_filename(raster_src),
                     masked=masked,
                     squeeze=False,
                     chunks=chunks,
@@ -936,8 +938,8 @@ def read(
             need_reproj = True
             xda = es.enter_context(
                 gu.open_raster(
-                    ds.name,
-                    data_name=path.get_filename(ds.name),
+                    raster_src,  # ty: ignore[invalid-argument-type]
+                    data_name=path.get_filename(raster_src),
                     masked=masked,
                     squeeze=False,
                     chunks=chunks,
@@ -957,6 +959,19 @@ def read(
 
         # Convert to dst dtype if needed
         xda = __handle_dtype(xda, as_type)
+
+        # The fsspec channel reports cloud sources without their scheme (e.g., "bucket/key"
+        # instead of "s3://bucket/key"): restore the full URI, keeping an eventual WarpedVRT
+        # wrapper, so the encoding stays consistent with string and rasterio dataset inputs
+        if path.is_path(ds) and path.is_cloud_path(ds):  # ty: ignore[invalid-argument-type]
+            src = xda.encoding.get("source")
+            if isinstance(src, str):
+                prefix, suffix = "", ""
+                if src.startswith("WarpedVRT(") and src.endswith(")"):
+                    prefix, suffix = "WarpedVRT(", ")"
+                    src = src[len(prefix) : -1]
+                if "://" not in src:
+                    xda.encoding["source"] = f"{prefix}{ds}{suffix}"
 
     return xda
 
@@ -2226,7 +2241,8 @@ def reproject(
     transformer_options = None
     if src_xda.rst.rpcs is not None:
         # Convert to Paths
-        dem_path = AnyPath(dem_path)
+        # ty: dem_path is None only when RPCs are not involved, unreachable here
+        dem_path = AnyPath(dem_path)  # ty: ignore[invalid-argument-type]
 
         # Manage caching folder if needed
         if caching_folder is not None:

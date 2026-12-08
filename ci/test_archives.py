@@ -17,12 +17,13 @@
 
 import os
 import shutil
+from uuid import uuid4
 
 import pytest
 from lxml import etree, html
 
 from ci.script_utils import LANDSAT_NAME, files_path, s3_env
-from sertit import archives, ci, files, path, vectors
+from sertit import archives, ci, files, path, s3, vectors
 
 ci.reduce_verbosity()
 
@@ -72,23 +73,37 @@ def test_archive(tmp_path):
         files.remove(out)
 
     # Add to zip
-    zip_out = zip2_file if path.is_cloud_path(zip2_file) else archive_base + ".zip"
     core_copy = files.copy(core_dir, os.path.join(tmp_path, "core2"))
-    zip_out = archives.add_to_zip(zip_out, core_copy)
+    scratch = None
+    if path.is_cloud_path(zip2_file):
+        # add_to_zip updates the zip in place on the cloud: work on a scratch copy, not on the fixture
+        scratch = files_path() / f"test_add_to_zip_{uuid4().hex[:8]}"
+        scratch_zip = scratch / "test_zip.zip"
+        scratch_zip.fs.put_file(str(files.copy(zip2_file, tmp_path)), str(scratch_zip))
+        zip_in = scratch_zip
+    else:
+        zip_in = archive_base + ".zip"
 
-    # Non existing
-    with pytest.raises(FileNotFoundError):
-        archives.add_to_zip("not_existing.zip", core_copy)
+    try:
+        zip_out = archives.add_to_zip(zip_in, core_copy)
+        ci.assert_val(str(zip_out), str(zip_in), "add_to_zip returns the updated zip")
 
-    # Extract
-    unzip_out = os.path.join(tmp_path, "out")
-    unzip_out = archives.extract_file(zip_out, unzip_out)
+        # Non existing
+        with pytest.raises(FileNotFoundError):
+            archives.add_to_zip("not_existing.zip", core_copy)
 
-    # Test
-    unzip_dirs = path.listdir_abspath(unzip_out)
+        # Extract
+        unzip_out = os.path.join(tmp_path, "out")
+        unzip_out = archives.extract_file(zip_out, unzip_out)
 
-    assert len(unzip_dirs) == 2
-    ci.assert_dir_equal(unzip_dirs[0], unzip_dirs[1])
+        # Test
+        unzip_dirs = path.listdir_abspath(unzip_out)
+
+        assert len(unzip_dirs) == 2
+        ci.assert_dir_equal(unzip_dirs[0], unzip_dirs[1])
+    finally:
+        if scratch is not None and scratch.exists():
+            scratch.fs.rm(str(scratch), recursive=True)
 
 
 @s3_env
@@ -176,7 +191,7 @@ def test_archived_xml(tmp_path, landsat_prod, landsat_zip, landsat_tar):
     xml_name = "LM05_L1TP_200030_20121230_20200820_02_T2_MTL.xml"
     xml_ok_path = landsat_prod.joinpath(xml_name)
     if path.is_cloud_path(files_path()):
-        xml_ok_path = str(xml_ok_path.download_to(tmp_path))
+        xml_ok_path = str(s3.download(xml_ok_path, tmp_path / xml_ok_path.name))
     else:
         xml_ok_path = str(xml_ok_path)
 
@@ -204,7 +219,7 @@ def test_archived_html(tmp_path):
     html_name = "productPreview.html"
     html_ok_path = files_path().joinpath(html_name)
     if path.is_cloud_path(files_path()):
-        html_ok_path = str(html_ok_path.download_to(tmp_path))
+        html_ok_path = str(s3.download(html_ok_path, tmp_path / html_ok_path.name))
     else:
         html_ok_path = str(html_ok_path)
 
@@ -252,6 +267,11 @@ def test_archived_file_errors(tmp_path, landsat_zip, landsat_tar_gz, landsat_7z)
         archives.read_archived_file(landsat_7z, xml_regex)
     with pytest.raises(FileNotFoundError):
         archives.read_archived_file(landsat_zip, "cdzeferf")
+
+    # Refused before any download: a cloud path that doesn't exist must still raise
+    # the format error (touching S3 would fail with a credentials/endpoint error)
+    with pytest.raises(TypeError, match="too slow"):
+        archives.read_archived_file("s3://sertit-ci/does_not_exist.tar.gz", xml_regex)
 
 
 @s3_env

@@ -21,8 +21,8 @@ import tempfile
 
 import pytest
 import rasterio
-from cloudpathlib import AnyPath, S3Client
 from tempenv import tempenv
+from upath import UPath as AnyPath
 
 from ci.script_utils import CI_SERTIT_S3
 from sertit import ci, misc, rasters, s3
@@ -40,10 +40,11 @@ ci.reduce_verbosity()
 
 
 def base_fct():
-    raster_path = AnyPath("s3://sertit-ci/sertit_utils").joinpath(
-        "DATA", "rasters", "raster.tif"
-    )
-    assert raster_path.client.client.meta.endpoint_url == "https://s3.unistra.fr"
+    raster_path = AnyPath(
+        "s3://sertit-ci/sertit_utils",
+        **s3.s3_storage_options(endpoint="s3.unistra.fr"),
+    ).joinpath("DATA", "rasters", "raster.tif")
+    assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
     assert raster_path.is_file()
     assert rasters.read(raster_path).rio.count == 1
 
@@ -54,9 +55,12 @@ def test_with_s3():
 
 
 def test_without_s3():
+    # Unconfigured cloud paths carry no options: they don't reach sertit's endpoint
     with pytest.raises(AssertionError):
-        S3Client().set_as_default_client()
-        base_fct()
+        raster_path = AnyPath("s3://sertit-ci/sertit_utils").joinpath(
+            "DATA", "rasters", "raster.tif"
+        )
+        assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
 
 
 def core_fct():
@@ -64,10 +68,11 @@ def core_fct():
         {s3.USE_S3_STORAGE: "1", AWS_S3_ENDPOINT: None, CI_SERTIT_S3: "1"}
     ):
         # Test s3_env and define_s3_client (called inside)
-        raster_path = AnyPath("s3://sertit-ci/sertit_utils").joinpath(
-            "DATA", "rasters", "raster.tif"
-        )
-        assert raster_path.client.client.meta.endpoint_url == "https://s3.unistra.fr"
+        raster_path = AnyPath(
+            "s3://sertit-ci/sertit_utils",
+            **s3.s3_storage_options(endpoint="s3.unistra.fr"),
+        ).joinpath("DATA", "rasters", "raster.tif")
+        assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
         assert raster_path.is_file()
         assert rasterio.open(str(raster_path)).count == 1
         assert rasters.read(raster_path).rio.count == 1
@@ -92,10 +97,11 @@ def core_fct():
         }
     ):
         # Test s3_env and define_s3_client (called inside)
-        raster_path = AnyPath("s3://sertit-ci/sertit_utils").joinpath(
-            "DATA", "rasters", "raster.tif"
-        )
-        assert raster_path.client.client.meta.endpoint_url == "https://s3.unistra.fr"
+        raster_path = AnyPath(
+            "s3://sertit-ci/sertit_utils",
+            **s3.s3_storage_options(endpoint="s3.unistra.fr", profile_name="unistra"),
+        ).joinpath("DATA", "rasters", "raster.tif")
+        assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
         assert raster_path.is_file()
         assert rasterio.open(str(raster_path)).count == 1
         assert rasters.read(raster_path).rio.count == 1

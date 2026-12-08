@@ -103,7 +103,10 @@ def get_xda(raster_path, **kwargs):
 
 def get_xds(raster_path):
     with rasterio.open(str(raster_path)) as ds:
-        ds_name = path.get_filename(ds.name)
+        # Re-attach the source path's storage options: ds.name is a bare string
+        ds_name = path.get_filename(
+            AnyPath(ds.name, **getattr(raster_path, "storage_options", {}))
+        )
     return xr.Dataset({ds_name: get_xda(raster_path)})
 
 

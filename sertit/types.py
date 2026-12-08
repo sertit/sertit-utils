@@ -21,7 +21,7 @@ from typing import Any, TypeAlias
 
 import numpy as np
 import xarray as xr
-from cloudpathlib import CloudPath
+from upath import UPath
 
 try:
     import geopandas as gpd
@@ -39,10 +39,10 @@ except ModuleNotFoundError:  # pragma: no cover
     DatasetReader = Any
     DatasetWriter = Any
 
-AnyPathType: TypeAlias = CloudPath | Path
-"""Any Path Type (derived from Pathlib and CloudpathLib)"""
+AnyPathType: TypeAlias = UPath | Path
+"""Any Path Type (derived from Pathlib and Universal Pathlib)"""
 
-AnyPathStrType: TypeAlias = str | CloudPath | Path
+AnyPathStrType: TypeAlias = str | UPath | Path
 """Same as :code:`AnyPathType` but appended with :code:`str`"""
 
 AnyXrDataStructure: TypeAlias = xr.DataArray | xr.Dataset

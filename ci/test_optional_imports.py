@@ -34,7 +34,6 @@ SCENARIOS = {
     "no_pythonjsonlogger": ("pythonjsonlogger",),
     "no_rasterio": ("rasterio",),
     "no_rioxarray": ("rioxarray",),
-    "no_s3fs": ("s3fs",),
     "no_sklearn": ("sklearn",),
     "no_xdem": ("xdem",),
 }

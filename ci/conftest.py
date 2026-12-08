@@ -3,7 +3,7 @@ import pytest
 import rasterio
 
 from ci.script_utils import KAPUT_KWARGS, LANDSAT_NAME, files_path, rasters_path
-from sertit import path, rasters_rio, vectors
+from sertit import AnyPath, path, rasters_rio, vectors
 
 # PATHS
 
@@ -59,7 +59,8 @@ def mask(mask_path):
 @pytest.fixture
 def ds_name(raster_path):
     with rasterio.open(str(raster_path)) as ds:
-        return path.get_filename(ds.name)
+        # Re-attach the source path's storage options: ds.name is a bare string
+        return path.get_filename(AnyPath(ds.name, **raster_path.storage_options))
 
 
 @pytest.fixture

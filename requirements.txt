@@ -17,7 +17,8 @@ lxml
 dill
 psutil
 geopandas>=0.14.4
-cloudpathlib[s3]>=0.15.0
+universal_pathlib>=0.3
+s3fs
 xarray>=2024.06.0
 shapely>=2.0.0
 
@@ -33,7 +34,6 @@ xdem
 
 # dask
 dask[distributed]>=2024.5.1
-s3fs
 cytoolz
 odc-geo[tiff]>=0.5.0
 xarray-spatial>=0.3.6

@@ -31,11 +31,11 @@ import tempfile
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
-from cloudpathlib.exceptions import AnyPathTypeError
 
 try:
     import geopandas as gpd
@@ -46,7 +46,7 @@ except ModuleNotFoundError as ex:  # pragma: no cover
         "Please install 'geopandas' to use the 'vectors' package."
     ) from ex
 
-from sertit import AnyPath, archives, files, geometry, logs, misc, path, strings
+from sertit import AnyPath, archives, files, geometry, logs, misc, path, s3, strings
 from sertit.logs import SU_NAME
 
 if TYPE_CHECKING:
@@ -260,7 +260,7 @@ def get_aoi_wkt(aoi_path: AnyPathStrType, as_str: bool = True) -> tuple[str | Po
 
     if aoi_path.suffix == ".wkt":
         try:
-            with open(aoi_path) as aoi_f:
+            with aoi_path.open() as aoi_f:
                 aoi = wkt.load(aoi_f)
         except Exception as ex:  # pragma: no cover
             raise ValueError("AOI WKT cannot be read") from ex
@@ -535,60 +535,71 @@ def read(
         kwargs["bbox"] = bbox
 
     # -- Manage the path formatting (create the path to be read by GeoPandas, the archive path if needed, ...)
-    try:
-        vector = AnyPath(vector)
+    vector = AnyPath(vector)
 
-        # Manage formatted archive file (fsspec style for example)
-        if "!" in str(vector):
-            split_vect = str(vector).split("!")
-            archive_regex = ".*{}".format(split_vect[1].replace(".", r"\."))
-            vector = AnyPath(split_vect[0])
+    # Manage formatted archive file (fsspec style for example)
+    if "!" in str(vector):
+        split_vect = str(vector).split("!")
+        archive_regex = ".*{}".format(split_vect[1].replace(".", r"\."))
+        # Keep the per-path storage options for the cloud read configuration
+        vector = AnyPath(split_vect[0], **vector.storage_options)
 
-        # Manage archive case
-        if vector.suffix in [".tar", ".zip"]:
-            prefix = vector.suffix[-3:]
-            if file_list is None:
-                file_list = archives.get_archived_file_list(vector)
+    # Manage archive case
+    if vector.suffix in [".tar", ".zip"]:
+        prefix = vector.suffix[-3:]
+        if file_list is None:
+            file_list = archives.get_archived_file_list(vector)
 
-            try:
-                regex = re.compile(archive_regex)  # type: ignore[type-var,assignment] # ty: ignore[no-matching-overload]
-                arch_path = list(filter(regex.match, file_list))[0]
+        try:
+            regex = re.compile(archive_regex)  # type: ignore[type-var,assignment] # ty: ignore[no-matching-overload]
+            arch_path = list(filter(regex.match, file_list))[0]
 
-                # Different template if on cloud or not... (only tested with S3)
-                if path.is_cloud_path(vector):
-                    gpd_vect_path = f"{prefix}+{vector}!{arch_path}"
-                else:
-                    gpd_vect_path = f"{prefix}://{vector}!{arch_path}"
-            except IndexError as exc:
-                raise FileNotFoundError(
-                    f"Impossible to find vector {archive_regex} in {path.get_filename(vector)}"
-                ) from exc
-        # Don't read tar.gz archives (way too slow)
-        elif vector.suffixes == [".tar", ".gz"]:  # pragma: no cover
-            raise TypeError(
-                ".tar.gz files are too slow to be read from inside the archive. Please extract them instead."
-            )
-    except AnyPathTypeError:
-        pass
+            # Different template if on cloud or not... (only tested with S3)
+            if path.is_cloud_path(vector):
+                gpd_vect_path = f"{prefix}+{vector}!{arch_path}"
+            else:
+                gpd_vect_path = f"{prefix}://{vector}!{arch_path}"
+        except IndexError as exc:
+            raise FileNotFoundError(
+                f"Impossible to find vector {archive_regex} in {path.get_filename(vector)}"
+            ) from exc
+    # Don't read tar.gz archives (way too slow)
+    elif vector.suffixes == [".tar", ".gz"]:
+        raise TypeError(
+            ".tar.gz files are too slow to be read from inside the archive. Please extract them instead."
+        )
 
     # Check existence of the file (here and not before to handle fsspec cases with '!')
     vector = AnyPath(vector)
-    if not vector.exists():
-        # Handle vectors as a GDB layer
-        if ".gdb" in str(vector.parent):
-            try:
-                vect = _read_vector_core(
-                    str(vector.parent), vector.parent, arch_path, crs, layer=vector.name
-                )
-            except Exception as ex:
-                raise FileNotFoundError(
-                    f"Impossible to retrieve AOI ({vector.name}) saved into the gdb: {str(vector.parent)}. Please save it on disk first."
-                ) from ex
+
+    # GDAL-based readers use process-global config options: for cloud vectors, apply
+    # sertit's S3 settings overridden by the per-path storage options carried by the
+    # UPath object, in a temporary environment (multi-endpoint and multi-credential)
+    with (
+        s3.temp_gdal_config(vector.storage_options)
+        if path.is_cloud_path(vector)
+        else contextlib.nullcontext()
+    ):
+        if not vector.exists():
+            # Handle vectors as a GDB layer
+            if ".gdb" in str(vector.parent):
+                try:
+                    vect = _read_vector_core(
+                        str(vector.parent),
+                        vector.parent,
+                        arch_path,
+                        crs,
+                        layer=vector.name,
+                    )
+                except Exception as ex:
+                    raise FileNotFoundError(
+                        f"Impossible to retrieve AOI ({vector.name}) saved into the gdb: {str(vector.parent)}. Please save it on disk first."
+                    ) from ex
+            else:
+                raise FileNotFoundError(f"Non-existing vector: {vector}")
         else:
-            raise FileNotFoundError(f"Non-existing vector: {vector}")
-    else:
-        # Read vector
-        vect = _read_vector_core(gpd_vect_path, vector, arch_path, crs, **kwargs)
+            # Read vector
+            vect = _read_vector_core(gpd_vect_path, vector, arch_path, crs, **kwargs)
 
     # Add some attributes
     vect.attrs["path"] = str(vector)
@@ -831,39 +842,44 @@ def ogr2gpkg(
     # Convert to strings to make it work with CLI
     vector_path = AnyPath(vector_path)
 
-    # archived vector_path are extracted in a tmp folder so no need to be downloaded
-    if vector_path.suffix == ".zip":
-        with zipfile.ZipFile(vector_path, "r") as zip_ds:
-            # ty: ignore[invalid-argument-type]
-            zip_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type]
-        vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
-    elif vector_path.suffix == ".tar":
-        with tarfile.open(vector_path, "r") as tar_ds:
-            # ty: ignore[invalid-argument-type]
-            tar_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type]
-        vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
-    else:
-        # vector_path should be downloaded to work with 'ogr2ogr'
-        if path.is_cloud_path(vector_path):
-            vector_path = AnyPath(vector_path).fspath  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
-        vect_path = str(vector_path)
+    # Download cloud paths to work with zipfile/tarfile/ogr2ogr
+    tmp_dir = None
+    if path.is_cloud_path(vector_path):
+        tmp_dir = tempfile.TemporaryDirectory()
+        vector_path = s3.download(vector_path, Path(tmp_dir.name) / vector_path.name)
 
-    vect_path_gpkg = os.path.join(
-        out_dir,
-        os.path.basename(vect_path).replace(path.get_ext(vect_path), ".gpkg"),
-    )
-    cmd_line = [
-        "ogr2ogr",
-        "-skipfailures",
-        "-fieldTypeToString DateTime",  # Disable warning
-        "-f GPKG",
-        strings.to_cmd_string(vect_path_gpkg),  # dst
-        strings.to_cmd_string(vect_path),  # src
-    ]
     try:
-        misc.run_cli(cmd_line)
-    except RuntimeError as ex:  # pragma: no cover
-        raise RuntimeError(f"Something went wrong with ogr2ogr: {ex}") from ex
+        # archived vector_path are extracted in a tmp folder
+        if vector_path.suffix == ".zip":
+            with zipfile.ZipFile(str(vector_path), "r") as zip_ds:
+                zip_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
+            vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
+        elif vector_path.suffix == ".tar":
+            with tarfile.open(str(vector_path), "r") as tar_ds:
+                tar_ds.extract(arch_vect_path, out_dir)  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
+            vect_path = os.path.join(str(out_dir), arch_vect_path)  # type: ignore[arg-type] # ty: ignore[no-matching-overload]
+        else:
+            vect_path = str(vector_path)
+
+        vect_path_gpkg = os.path.join(
+            str(out_dir),
+            os.path.basename(vect_path).replace(path.get_ext(vect_path), ".gpkg"),
+        )
+        cmd_line = [
+            "ogr2ogr",
+            "-skipfailures",
+            "-fieldTypeToString DateTime",  # Disable warning
+            "-f GPKG",
+            strings.to_cmd_string(vect_path_gpkg),  # dst
+            strings.to_cmd_string(vect_path),  # src
+        ]
+        try:
+            misc.run_cli(cmd_line)
+        except RuntimeError as ex:  # pragma: no cover
+            raise RuntimeError(f"Something went wrong with ogr2ogr: {ex}") from ex
+    finally:
+        if tmp_dir is not None:
+            tmp_dir.cleanup()
 
     return vect_path_gpkg
 

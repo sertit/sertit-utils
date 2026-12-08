@@ -19,15 +19,17 @@ S3 tools
 
 import logging
 import os
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from functools import wraps
+from pathlib import Path
 from typing import Any
 
-from cloudpathlib import S3Client
+import s3fs
 
 from sertit import utils
 from sertit.logs import SU_NAME
+from sertit.types import AnyPathStrType
 
 LOGGER = logging.getLogger(SU_NAME)
 
@@ -55,16 +57,16 @@ Environment variable created to use Unistra's S3 bucket.
 @utils.requires(("rasterio", "geo"))
 def in_house_s3_configs():
     """
-    This function declares in-house S3 configurations for rasterio, pyogrio and cloudpathlib.
+    This function declares in-house S3 configurations for rasterio, pyogrio and s3fs.
 
-    You can control how rasterio, pyogrio and cloudpathlib connect to the S3 server
+    You can control how rasterio, pyogrio and s3fs connect to the S3 server
     by changing the input configurations below.
     Then, the configurations are translated for each library into their own configuration system.
 
     To get more information, read the docstring of the function :code:`args_dict`.
 
     Returns:
-        dict: S3 configurations for rasterio, pyogrio and cloudpathlib
+        dict: S3 configurations for rasterio, pyogrio and s3fs
 
     """
     import rasterio
@@ -96,32 +98,123 @@ def in_house_s3_configs():
         {"name": "AWS_REQUEST_PAYER", "kwargs": "requester_pays"},
     ]
 
-    s3_client_args_l = [
+    return {
+        "s3fs": _s3fs_configs(),
+        "pyogrio": args_pyogrio_l,
+        "rasterio": args_rasterio_l,
+    }
+
+
+def _s3fs_configs() -> list[dict[str, Any]]:
+    """
+    Declare the in-house S3 configuration for s3fs.
+
+    Base-safe: only s3fs is needed, unlike the rasterio and pyogrio
+    configurations of :func:`in_house_s3_configs`.
+
+    Returns:
+        list[dict]: S3 configurations for s3fs
+
+    """
+    return [
         {
             "name": "endpoint_url",
             "kwargs": "endpoint",
             "env": "AWS_S3_ENDPOINT",
             "prefix": "https://",
         },
-        {"kwargs": "aws_access_key_id", "env": "AWS_ACCESS_KEY_ID"},
-        {"kwargs": "aws_secret_access_key", "env": "AWS_SECRET_ACCESS_KEY"},
+        {"name": "key", "kwargs": "aws_access_key_id", "env": "AWS_ACCESS_KEY_ID"},
+        {
+            "name": "secret",
+            "kwargs": "aws_secret_access_key",
+            "env": "AWS_SECRET_ACCESS_KEY",
+        },
         {"kwargs": "requester_pays"},
-        {"kwargs": "no_sign_request", "default": False},
-        {"kwargs": "profile_name", "env": "AWS_S3_PROFILE"},
-        {"kwargs": "aws_session_token"},
-        {"kwargs": "botocore_session"},
-        {"kwargs": "boto3_session"},
-        {"kwargs": "file_cache_mode"},
-        {"kwargs": "local_cache_dir"},
-        {"kwargs": "boto3_transfer_config"},
-        {"kwargs": "content_type_method"},
-        {"kwargs": "extra_args"},
+        {"name": "anon", "kwargs": "no_sign_request", "default": False},
+        # s3fs expects "profile", not "profile_name" (silently ignored otherwise)
+        {"name": "profile", "kwargs": "profile_name", "env": "AWS_S3_PROFILE"},
+        {"name": "token", "kwargs": "aws_session_token"},
     ]
-    return {
-        "cloudpathlib": s3_client_args_l,
-        "pyogrio": args_pyogrio_l,
-        "rasterio": args_rasterio_l,
+
+
+def s3_storage_options(**kwargs) -> dict[str, Any]:
+    """
+    Build s3fs-style storage options from sertit's S3 configuration.
+
+    Precedence, from least to greatest: default value, given arguments, AWS
+    environment variables (:code:`AWS_S3_ENDPOINT`, :code:`AWS_ACCESS_KEY_ID`,
+    :code:`AWS_SECRET_ACCESS_KEY`, :code:`AWS_S3_PROFILE`, ...). Cloud paths
+    carry their own storage options, nothing is set globally.
+    Only s3fs is needed: this function works without the geo extras.
+    Keys without a value are omitted, except :code:`anon` which defaults to
+    :code:`False`.
+
+    Args:
+        **kwargs: endpoint, profile_name, requester_pays, no_sign_request,
+            aws_access_key_id, aws_secret_access_key, aws_session_token
+
+    Returns:
+        dict: s3fs-style storage options (:code:`endpoint_url`, :code:`key`,
+            :code:`secret`, :code:`token`, :code:`anon`, :code:`requester_pays`,
+            :code:`profile`)
+
+    Example:
+        >>> from sertit import AnyPath
+        >>> from sertit.s3 import s3_storage_options
+        >>> pth = AnyPath("s3://bucket/key.tif", **s3_storage_options())  # doctest: +SKIP
+    """
+    return args_dict(_s3fs_configs(), kwargs)
+
+
+# sertit's s3fs arguments mapped to botocore's standard environment variables:
+# exporting them lets bare s3fs filesystems (cloud paths without storage
+# options) resolve the same configuration through botocore's own chain
+_S3FS_TO_BOTOCORE_ENV = {
+    "endpoint_url": "AWS_ENDPOINT_URL",
+    "key": "AWS_ACCESS_KEY_ID",
+    "secret": "AWS_SECRET_ACCESS_KEY",
+    "token": "AWS_SESSION_TOKEN",
+    "profile": "AWS_PROFILE",
+}
+
+
+def _botocore_env_from_s3fs(args_s3fs: dict[str, Any]) -> dict[str, str]:
+    """
+    Map resolved s3fs arguments to botocore's standard environment variables.
+
+    Used by :func:`s3_env` and :func:`temp_s3` to bridge fsspec within their
+    scope: bare cloud paths (without storage options) then resolve sertit's
+    configuration through botocore's own environment variable chain, instead
+    of sertit injecting anything into :code:`UPath` instances.
+
+    Anonymous access has no standard environment variable, so nothing is
+    exported in that case: cloud paths then need to carry their options
+    explicitly (:func:`s3_storage_options` with :code:`no_sign_request`).
+
+    The resolved sertit configuration wins within the scope: exported
+    variables override pre-existing ones for the scope duration (the scoped
+    equivalent of the former global injection), and are restored on exit.
+    Filesystems created and used before the scope keep their own resolved
+    client: the bridge only reaches filesystems created within the scope.
+
+    Args:
+        args_s3fs (dict): Resolved s3fs arguments (the :code:`"s3fs"` key of
+            :func:`s3_args`)
+
+    Returns:
+        dict: botocore standard environment variables to set within the scope
+
+    """
+    if args_s3fs.get("anon", False):
+        return {}
+    env = {
+        env_name: str(args_s3fs[arg_name])
+        for arg_name, env_name in _S3FS_TO_BOTOCORE_ENV.items()
+        if args_s3fs.get(arg_name)
     }
+    if args_s3fs.get("requester_pays"):
+        env["AWS_REQUEST_PAYER"] = "requester"
+    return env
 
 
 @utils.requires(("rasterio", "geo"), ("pyogrio", "geo"))
@@ -139,6 +232,11 @@ def s3_env(*args, **kwargs):
     2. Given arguments
     3. AWS environment variable
 
+    The resolved configuration is also exported as botocore's standard
+    environment variables (AWS_ENDPOINT_URL, credentials, AWS_PROFILE) within
+    the decorated call, so bare cloud paths work through botocore's own chain.
+    The arguments are resolved when the decorator is applied, not at each call.
+
     Args:
         **kwargs: Arguments passed to :code:`s3_args`
 
@@ -147,21 +245,22 @@ def s3_env(*args, **kwargs):
 
     Example:
         >>> from sertit.s3 import s3_env
-        >>> from sertit import AnyPath
         >>> @s3_env(endpoint="s3.unistra.fr")
-        ... def file_exists(path: str):
-        ...     pth = AnyPath(path)
-        ...     print(pth.exists())
-        >>> file_exists("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
+        ... def is_readable(path: str):
+        ...     import rasterio
+        ...     with rasterio.open(path) as src:
+        ...         return src.count > 0
+        >>> is_readable("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
         True
     """
     import rasterio
-    from pyogrio import set_gdal_config_options
+    from pyogrio import get_gdal_config_option, set_gdal_config_options
 
     use_s3 = kwargs.get("use_s3_env_var", USE_S3_STORAGE)
     args = s3_args(*args, **kwargs)
     args_rasterio = args["rasterio"]
     args_pyogrio = args["pyogrio"]
+    args_s3fs = args["s3fs"]
 
     def decorator(function):
         @wraps(function)
@@ -172,10 +271,35 @@ def s3_env(*args, **kwargs):
                 define_s3_client(**kwargs)
                 os.environ[use_s3] = "1"
                 LOGGER.info("Using S3 files")
+                # Save and restore GDAL config options (None values clear them)
+                prev_gdal = {k: get_gdal_config_option(k) for k in args_pyogrio}
+                # Bridge fsspec within the scope: export the resolved
+                # configuration as botocore's standard environment variables,
+                # so bare cloud paths work through botocore's own chain
+                bridged_env = _botocore_env_from_s3fs(args_s3fs)
+                prev_env = {k: os.environ.get(k) for k in bridged_env}
                 set_gdal_config_options(args_pyogrio)
-
-                with rasterio.Env(**args_rasterio):
-                    return function(*_args, **_kwargs)
+                try:
+                    with rasterio.Env(**args_rasterio):
+                        # Set after entering rasterio.Env on purpose: the
+                        # outermost Env snapshots os.environ at entry and
+                        # reinstates discovered values in the global GDAL
+                        # config on exit, which would leak these keys
+                        os.environ.update(bridged_env)
+                        return function(*_args, **_kwargs)
+                finally:
+                    # Restore env: keep any pre-existing values instead of
+                    # deleting them
+                    for k, v in prev_env.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+                    set_gdal_config_options(prev_gdal)
+                    if bridged_env:
+                        # Bare filesystems created within the scope may be
+                        # cached with the bridged configuration
+                        s3fs.S3FileSystem.clear_instance_cache()
 
             else:
                 os.environ[use_s3] = "0"
@@ -217,20 +341,20 @@ def temp_s3(
         **kwargs: Other arguments passed to :code:`define_s3_client`
 
     Yields:
-        cloudpathlib.S3Client: The S3 client, set as the default client
+        s3fs.S3FileSystem: The S3 filesystem, registered in the fsspec cache
 
     Example:
         >>> from sertit.s3 import temp_s3
-        >>> from sertit import AnyPath
-        >>> def file_exists(path: str):
+        >>> def is_readable(path: str):
         ...     with temp_s3(endpoint="s3.unistra.fr"):
-        ...         pth = AnyPath(path)
-        ...         print(pth.exists())
-        >>> file_exists("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
+        ...         import rasterio
+        ...         with rasterio.open(path) as src:
+        ...             return src.count > 0
+        >>> is_readable("s3://sertit-geodatastore/GLOBAL/COPDEM_30m/COPDEM_30m.vrt")
         True
     """
     import rasterio
-    from pyogrio import set_gdal_config_options
+    from pyogrio import get_gdal_config_option, set_gdal_config_options
 
     kwargs_cp = kwargs.copy()
     kwargs_cp["endpoint"] = endpoint
@@ -241,10 +365,29 @@ def temp_s3(
     args_rasterio = args["rasterio"]
     args_pyogrio = args["pyogrio"]
 
+    env_keys = {}
+    if no_sign_request:
+        env_keys["AWS_NO_SIGN_REQUEST"] = "YES"
+    if requester_pays:
+        env_keys["AWS_REQUEST_PAYER"] = "requester"
+    # Bridge fsspec within the scope: export the resolved configuration as
+    # botocore's standard environment variables, so bare cloud paths work
+    # through botocore's own chain (anon is not bridged)
+    env_keys.update(_botocore_env_from_s3fs(args["s3fs"]))
+
+    # Save pre-existing values so they are restored (not deleted) on exit
+    prev_env = {k: os.environ.get(k) for k in env_keys}
+    prev_gdal = {k: get_gdal_config_option(k) for k in args_pyogrio}
+
     # Define S3 client for S3 paths
     try:
         set_gdal_config_options(args_pyogrio)
         with rasterio.Env(**args_rasterio):
+            # Set after entering rasterio.Env on purpose: the outermost Env
+            # snapshots os.environ at entry and reinstates discovered values in
+            # the global GDAL config on exit, which would leak these keys
+            for k, v in env_keys.items():
+                os.environ[k] = v
             yield define_s3_client(
                 endpoint=endpoint,
                 profile_name=profile_name,
@@ -253,8 +396,113 @@ def temp_s3(
                 **kwargs,
             )
     finally:
-        # Clean env
-        S3Client().set_as_default_client()
+        # Restore env: keep any pre-existing values instead of deleting them
+        for k, v in prev_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        # Restore GDAL config options (None values clear the option)
+        set_gdal_config_options(prev_gdal)
+        s3fs.S3FileSystem.clear_instance_cache()
+
+
+def gdal_args_from_storage_options(
+    storage_options: Mapping[str, Any] | None,
+) -> dict[str, str | None]:
+    """
+    Convert s3fs-style storage options to GDAL configuration options.
+
+    :code:`UPath` objects carry the s3fs-style storage options given at construction
+    (:code:`endpoint_url`, :code:`key`, :code:`secret`, :code:`token`, :code:`anon`,
+    :code:`requester_pays`, :code:`profile`). GDAL-based readers (pyogrio, geopandas,
+    ...) are configured through GDAL config options instead, so this function
+    translates per-path options to this format. Unknown options are ignored.
+
+    Args:
+        storage_options (Mapping[str, Any] | None): s3fs-style storage options
+
+    Returns:
+        dict[str, str | None]: GDAL config options, :code:`None` meaning "unset"
+
+    Example:
+        >>> gdal_args_from_storage_options({"endpoint_url": "https://s3.example.com"})
+        {'AWS_S3_ENDPOINT': 's3.example.com'}
+    """
+    args: dict[str, str | None] = {}
+    if not storage_options:
+        return args
+
+    endpoint = storage_options.get("endpoint_url")
+    if endpoint:
+        args["AWS_S3_ENDPOINT"] = (
+            str(endpoint).removeprefix("https://").removeprefix("http://")
+        )
+    if storage_options.get("key"):
+        args["AWS_ACCESS_KEY_ID"] = str(storage_options["key"])
+    if storage_options.get("secret"):
+        args["AWS_SECRET_ACCESS_KEY"] = str(storage_options["secret"])
+    if storage_options.get("token"):
+        args["AWS_SESSION_TOKEN"] = str(storage_options["token"])
+    if "anon" in storage_options:
+        args["AWS_NO_SIGN_REQUEST"] = "YES" if storage_options["anon"] else "NO"
+    if "requester_pays" in storage_options:
+        args["AWS_REQUEST_PAYER"] = (
+            "requester" if storage_options["requester_pays"] else None
+        )
+    profile = storage_options.get("profile") or storage_options.get("profile_name")
+    if profile:
+        args["AWS_PROFILE"] = str(profile)
+
+    return args
+
+
+@utils.requires(("rasterio", "geo"), ("pyogrio", "geo"))
+@contextmanager
+def temp_gdal_config(
+    storage_options: Mapping[str, Any] | None = None,
+    **kwargs,
+) -> Generator[dict[str, Any]]:
+    """
+    Initialize a temporary GDAL configuration environment, as a context manager.
+
+    GDAL configuration options are process-global: this context manager applies
+    sertit's S3 settings (see :func:`s3_args`) overridden by per-path s3fs-style
+    storage options, as carried by :code:`UPath` objects, and restores the previous
+    values on exit. This enables sequential reads from several endpoints with
+    different credentials, each read getting the configuration of its own path.
+    Note that GDAL configuration stays global, so concurrent threads still race:
+    this covers eager reads, as vector reads are.
+
+    Args:
+        storage_options (Mapping[str, Any] | None): Per-path s3fs-style storage
+            options overriding sertit's settings
+        **kwargs: Other arguments passed to :func:`s3_args` for the base settings
+
+    Yields:
+        dict: The applied GDAL config options
+
+    Example:
+        >>> from sertit import AnyPath
+        >>> pth = AnyPath("s3://bucket/aoi.shp", endpoint_url="https://s3.example.com")
+        >>> with temp_gdal_config(pth.storage_options):  # doctest: +SKIP
+        ...     import geopandas
+        ...     geopandas.read_file(str(pth))
+    """
+    from pyogrio import get_gdal_config_option, set_gdal_config_options
+
+    applied = {
+        **s3_args(**kwargs)["pyogrio"],
+        **gdal_args_from_storage_options(storage_options),
+    }
+    # Save current values so they are restored on exit (None values clear the option)
+    previous = {name: get_gdal_config_option(name) for name in applied}
+
+    set_gdal_config_options(applied)
+    try:
+        yield applied
+    finally:
+        set_gdal_config_options(previous)
 
 
 def define_s3_client(
@@ -265,7 +513,7 @@ def define_s3_client(
     **kwargs,
 ):
     """
-    Define the S3 client and set it as the default client.
+    Define the S3 filesystem and register it in the fsspec cache.
     This function searches for the S3 configuration in many places.
     It applies a precedence between the configuration variables, which might be useful:
     from least to greatest (the last listed variables override all the others):
@@ -281,6 +529,9 @@ def define_s3_client(
         requester_pays (bool): True if the endpoint uses "requester pays"
         no_sign_request (bool): True if the endpoint is in open access
         **kwargs: Other arguments passed to the S3 client
+
+    Returns:
+        s3fs.S3FileSystem: The S3 filesystem, registered in the fsspec cache
     """
     kwargs_cp = kwargs.copy()
     kwargs_cp["endpoint"] = endpoint
@@ -289,16 +540,51 @@ def define_s3_client(
     kwargs_cp["no_sign_request"] = no_sign_request
 
     args = s3_args(**kwargs_cp)
-    args_s3_client = args["cloudpathlib"]
-    client = S3Client(**args_s3_client)
+    fs = s3fs.S3FileSystem(**args["s3fs"])
+    return fs
 
-    client.set_as_default_client()
+
+def download(src: AnyPathStrType, dst: AnyPathStrType) -> Path:
+    """Download a cloud path to a local destination, preserving directory structure.
+
+    Cloud :code:`src` paths must carry their storage options (see
+    :func:`s3_storage_options`), as nothing is injected globally.
+
+    Args:
+        src (AnyPathStrType): Cloud path to download (file or directory)
+        dst (AnyPathStrType): Local destination (file or folder)
+
+    Returns:
+        Path: Local path of the downloaded file or folder
+    """
+    from sertit import AnyPath
+
+    src = AnyPath(src)
+    dst = Path(dst)  # ty: ignore[invalid-argument-type] (dst must be local, enforced at runtime by Path())
+    if src.is_dir():
+        # Cloud directory: download its contents into dst
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in src.iterdir():
+            if f.is_dir():
+                download(f, dst / str(f.relative_to(src)))
+            elif f.is_file():
+                target = dst / str(f.relative_to(src))  # str: f is an S3Path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                # Stream block by block: never load the whole object in memory
+                f.fs.get_file(str(f), str(target))
+            # else: S3 directory marker object, skip
+        return dst
+    if dst.is_dir():
+        dst = dst / src.name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src.fs.get_file(str(src), str(dst))
+    return dst
 
 
 @utils.requires(("rasterio", "geo"))
 def s3_args(*args, **kwargs) -> dict[str, dict[str, Any]]:
     """
-    This function returns ready-to-use configurations for rasterio, pyogrio and cloudpathlib.
+    This function returns ready-to-use configurations for rasterio, pyogrio and s3fs.
     For each in-house input configuration, it applies the function :code:`args_dict`.
 
     Args:
@@ -306,14 +592,14 @@ def s3_args(*args, **kwargs) -> dict[str, dict[str, Any]]:
         **kwargs: Arguments used to build the configurations
 
     Returns:
-        dict[str, dict[str, Any]]: Configurations for rasterio, pyogrio and cloudpathlib
+        dict[str, dict[str, Any]]: Configurations for rasterio, pyogrio and s3fs
 
     """
     import rasterio
 
     in_house_configs = in_house_s3_configs()
 
-    s3_client_args_l = in_house_configs["cloudpathlib"]
+    s3_client_args_l = in_house_configs["s3fs"]
     args_pyogrio_l = in_house_configs["pyogrio"]
     args_rasterio_l = in_house_configs["rasterio"]
 
@@ -325,7 +611,7 @@ def s3_args(*args, **kwargs) -> dict[str, dict[str, Any]]:
     args_rasterio_env.update(args_rasterio)
 
     return {
-        "cloudpathlib": s3_client_args,
+        "s3fs": s3_client_args,
         "pyogrio": args_pyogrio,
         "rasterio": args_rasterio,
     }
@@ -390,10 +676,4 @@ def args_dict(args_l: list[dict[str, Any]], kwargs: dict[str, Any]) -> dict[str,
     if ret.get("AWS_REQUEST_PAYER") is not None:
         ret["AWS_REQUEST_PAYER"] = "requester" if ret["AWS_REQUEST_PAYER"] else None
 
-    if ret.get("requester_pays") is not None:
-        if ret.get("extra_args") is not None:
-            ret["extra_args"].update({"RequestPayer": "requester"})
-        else:
-            ret["extra_args"] = {"RequestPayer": "requester"}
-        ret.pop("requester_pays")
     return ret

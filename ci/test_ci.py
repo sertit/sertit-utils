@@ -17,13 +17,14 @@
 
 import os
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 from lxml import etree
 
 from ci.script_utils import files_path, rasters_path, s3_env, vectors_path
-from sertit import ci, files, path, rasters, rasters_rio, vectors
+from sertit import ci, files, path, rasters, rasters_rio, s3, vectors
 
 # Test another logger
 ci.reduce_verbosity(["other_logger"])
@@ -95,7 +96,6 @@ def test_assert_files():
     false_path = files_path().joinpath("false.html")
 
     ci.assert_files_equal(ok_path, ok_path)
-    ci.assert_files_equal(str(ok_path), str(ok_path))
     with pytest.raises(AssertionError):
         ci.assert_files_equal(ok_path, false_path)
 
@@ -243,11 +243,14 @@ def test_assert_xml():
     xml_bad_path = xml_folder.joinpath("false_xml.xml")
 
     if path.is_cloud_path(files_path()):
-        xml_path = xml_path.fspath
-        xml_bad_path = xml_bad_path.fspath
-
-    xml_ok = etree.parse(str(xml_path)).getroot()
-    xml_nok = etree.parse(str(xml_bad_path)).getroot()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            xml_path = s3.download(xml_path, Path(tmp_dir) / xml_path.name)
+            xml_bad_path = s3.download(xml_bad_path, Path(tmp_dir) / xml_bad_path.name)
+            xml_ok = etree.parse(str(xml_path)).getroot()
+            xml_nok = etree.parse(str(xml_bad_path)).getroot()
+    else:
+        xml_ok = etree.parse(str(xml_path)).getroot()
+        xml_nok = etree.parse(str(xml_bad_path)).getroot()
 
     ci.assert_xml_equal(xml_ok, xml_ok)
     with pytest.raises(AssertionError):
@@ -262,8 +265,10 @@ def test_assert_html():
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         if path.is_cloud_path(files_path()):
-            html_path = html_path.download_to(tmp_dir)
-            html_bad_path = html_bad_path.download_to(tmp_dir)
+            html_path = s3.download(html_path, Path(tmp_dir) / html_path.name)
+            html_bad_path = s3.download(
+                html_bad_path, Path(tmp_dir) / html_bad_path.name
+            )
 
         html_ok = etree.parse(str(html_path)).getroot()
         html_nok = etree.parse(str(html_bad_path)).getroot()
