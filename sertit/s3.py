@@ -141,13 +141,11 @@ def s3_storage_options(**kwargs) -> dict[str, Any]:
     """
     Build s3fs-style storage options from sertit's S3 configuration.
 
-    Precedence, from least to greatest: default value, given arguments, AWS
-    environment variables (:code:`AWS_S3_ENDPOINT`, :code:`AWS_ACCESS_KEY_ID`,
-    :code:`AWS_SECRET_ACCESS_KEY`, :code:`AWS_S3_PROFILE`, ...). Cloud paths
-    carry their own storage options, nothing is set globally.
-    Only s3fs is needed: this function works without the geo extras.
-    Keys without a value are omitted, except :code:`anon` which defaults to
-    :code:`False`.
+    Precedence, least to greatest: defaults, given arguments, AWS environment
+    variables (:code:`AWS_S3_ENDPOINT`, :code:`AWS_ACCESS_KEY_ID`, ...).
+    Cloud paths carry these options, nothing is set globally. Works with s3fs
+    alone, no geo extras needed. Keys without a value are omitted, except
+    :code:`anon` (defaults to :code:`False`).
 
     Args:
         **kwargs: endpoint, profile_name, requester_pays, no_sign_request,
@@ -166,9 +164,8 @@ def s3_storage_options(**kwargs) -> dict[str, Any]:
     return args_dict(_s3fs_configs(), kwargs)
 
 
-# sertit's s3fs arguments mapped to botocore's standard environment variables:
-# exporting them lets bare s3fs filesystems (cloud paths without storage
-# options) resolve the same configuration through botocore's own chain
+# sertit's s3fs arguments mapped to botocore's standard environment variables,
+# exported by s3_env/temp_s3 so bare cloud paths resolve the same configuration
 _S3FS_TO_BOTOCORE_ENV = {
     "endpoint_url": "AWS_ENDPOINT_URL",
     "key": "AWS_ACCESS_KEY_ID",
@@ -182,20 +179,14 @@ def _botocore_env_from_s3fs(args_s3fs: dict[str, Any]) -> dict[str, str]:
     """
     Map resolved s3fs arguments to botocore's standard environment variables.
 
-    Used by :func:`s3_env` and :func:`temp_s3` to bridge fsspec within their
-    scope: bare cloud paths (without storage options) then resolve sertit's
-    configuration through botocore's own environment variable chain, instead
-    of sertit injecting anything into :code:`UPath` instances.
+    :func:`s3_env` and :func:`temp_s3` export them within their scope, so bare
+    cloud paths (without storage options) resolve sertit's configuration through
+    botocore's own chain. Anonymous access has no standard variable: with
+    :code:`no_sign_request`, cloud paths must carry their options explicitly
+    (see :func:`s3_storage_options`).
 
-    Anonymous access has no standard environment variable, so nothing is
-    exported in that case: cloud paths then need to carry their options
-    explicitly (:func:`s3_storage_options` with :code:`no_sign_request`).
-
-    The resolved sertit configuration wins within the scope: exported
-    variables override pre-existing ones for the scope duration (the scoped
-    equivalent of the former global injection), and are restored on exit.
-    Filesystems created and used before the scope keep their own resolved
-    client: the bridge only reaches filesystems created within the scope.
+    Exported variables override pre-existing ones for the scope duration and
+    are restored on exit; only filesystems created within the scope pick them up.
 
     Args:
         args_s3fs (dict): Resolved s3fs arguments (the :code:`"s3fs"` key of
@@ -273,18 +264,13 @@ def s3_env(*args, **kwargs):
                 LOGGER.info("Using S3 files")
                 # Save and restore GDAL config options (None values clear them)
                 prev_gdal = {k: get_gdal_config_option(k) for k in args_pyogrio}
-                # Bridge fsspec within the scope: export the resolved
-                # configuration as botocore's standard environment variables,
-                # so bare cloud paths work through botocore's own chain
                 bridged_env = _botocore_env_from_s3fs(args_s3fs)
                 prev_env = {k: os.environ.get(k) for k in bridged_env}
                 set_gdal_config_options(args_pyogrio)
                 try:
                     with rasterio.Env(**args_rasterio):
-                        # Set after entering rasterio.Env on purpose: the
-                        # outermost Env snapshots os.environ at entry and
-                        # reinstates discovered values in the global GDAL
-                        # config on exit, which would leak these keys
+                        # After rasterio.Env on purpose: it snapshots os.environ
+                        # and would reinstate these keys in the GDAL config on exit
                         os.environ.update(bridged_env)
                         return function(*_args, **_kwargs)
                 finally:
@@ -370,9 +356,6 @@ def temp_s3(
         env_keys["AWS_NO_SIGN_REQUEST"] = "YES"
     if requester_pays:
         env_keys["AWS_REQUEST_PAYER"] = "requester"
-    # Bridge fsspec within the scope: export the resolved configuration as
-    # botocore's standard environment variables, so bare cloud paths work
-    # through botocore's own chain (anon is not bridged)
     env_keys.update(_botocore_env_from_s3fs(args["s3fs"]))
 
     # Save pre-existing values so they are restored (not deleted) on exit
@@ -383,9 +366,8 @@ def temp_s3(
     try:
         set_gdal_config_options(args_pyogrio)
         with rasterio.Env(**args_rasterio):
-            # Set after entering rasterio.Env on purpose: the outermost Env
-            # snapshots os.environ at entry and reinstates discovered values in
-            # the global GDAL config on exit, which would leak these keys
+            # After rasterio.Env on purpose: it snapshots os.environ and would
+            # reinstate these keys in the GDAL config on exit
             for k, v in env_keys.items():
                 os.environ[k] = v
             yield define_s3_client(
@@ -411,13 +393,9 @@ def gdal_args_from_storage_options(
     storage_options: Mapping[str, Any] | None,
 ) -> dict[str, str | None]:
     """
-    Convert s3fs-style storage options to GDAL configuration options.
-
-    :code:`UPath` objects carry the s3fs-style storage options given at construction
-    (:code:`endpoint_url`, :code:`key`, :code:`secret`, :code:`token`, :code:`anon`,
-    :code:`requester_pays`, :code:`profile`). GDAL-based readers (pyogrio, geopandas,
-    ...) are configured through GDAL config options instead, so this function
-    translates per-path options to this format. Unknown options are ignored.
+    Convert s3fs-style storage options, as carried by :code:`UPath` objects, to
+    GDAL configuration options, which GDAL-based readers (pyogrio, geopandas,
+    ...) use instead. Unknown options are ignored.
 
     Args:
         storage_options (Mapping[str, Any] | None): s3fs-style storage options
@@ -466,13 +444,12 @@ def temp_gdal_config(
     """
     Initialize a temporary GDAL configuration environment, as a context manager.
 
-    GDAL configuration options are process-global: this context manager applies
-    sertit's S3 settings (see :func:`s3_args`) overridden by per-path s3fs-style
-    storage options, as carried by :code:`UPath` objects, and restores the previous
-    values on exit. This enables sequential reads from several endpoints with
-    different credentials, each read getting the configuration of its own path.
-    Note that GDAL configuration stays global, so concurrent threads still race:
-    this covers eager reads, as vector reads are.
+    GDAL configuration options are process-global. This context manager applies
+    sertit's S3 settings (see :func:`s3_args`), overridden by the storage options
+    each :code:`UPath` carries, and restores the previous values on exit:
+    sequential reads from several endpoints with different credentials each get
+    their own configuration. Concurrent threads still race on the global config,
+    which is fine for eager reads, as vector reads are.
 
     Args:
         storage_options (Mapping[str, Any] | None): Per-path s3fs-style storage
@@ -560,7 +537,7 @@ def download(src: AnyPathStrType, dst: AnyPathStrType) -> Path:
     from sertit import AnyPath
 
     src = AnyPath(src)
-    dst = Path(dst)  # ty: ignore[invalid-argument-type] (dst must be local, enforced at runtime by Path())
+    dst = Path(dst)  # ty: ignore[invalid-argument-type] (dst is local by contract)
     if src.is_dir():
         # Cloud directory: download its contents into dst
         dst.mkdir(parents=True, exist_ok=True)

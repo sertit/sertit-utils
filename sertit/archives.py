@@ -24,6 +24,8 @@ import shutil
 import tarfile
 import tempfile
 import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -37,6 +39,19 @@ if TYPE_CHECKING:
     from sertit.types import AnyPathStrType, AnyPathType
 
 LOGGER = logging.getLogger(SU_NAME)
+
+
+@contextmanager
+def _local_copy(pth: AnyPathType) -> Generator[AnyPathType]:
+    """
+    Yield a local copy of a path: cloud paths are downloaded to a temporary
+    directory first (zipfile/tarfile can't read cloud paths), cleaned up after.
+    """
+    if not path.is_cloud_path(pth):
+        yield pth
+        return
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        yield s3.download(pth, Path(tmp_dir) / pth.name)
 
 
 def extract_file(
@@ -92,14 +107,8 @@ def extract_file(
         else:
             arch.extractall(archive_output)
 
-    # Manage archive type
-    tmp_dir = None
-    if path.is_cloud_path(file_path):
-        # zipfile/tarfile/py7zr can't read cloud paths
-        tmp_dir = tempfile.TemporaryDirectory()
-        file_path = AnyPath(s3.download(file_path, Path(tmp_dir.name) / file_path.name))
-
-    try:
+    # Manage archive type (cloud archives are downloaded first)
+    with _local_copy(file_path) as file_path:
         if file_path.suffix == ".zip":
             with zipfile.ZipFile(str(file_path), "r") as zip_file:
                 extract_sub_dir(zip_file, zip_file.namelist())
@@ -118,9 +127,6 @@ def extract_file(
             raise TypeError(
                 f"Only .zip, .tar, .tar.gz and .7z files can be extracted, not {file_path}"
             )
-    finally:
-        if tmp_dir is not None:
-            tmp_dir.cleanup()
 
     return archive_output
 
@@ -184,41 +190,31 @@ def read_archived_file(
         # use 'endswith' to handle cases like SAFE.zip...
         raise TypeError("Only .zip and .tar files can be read from inside its archive.")
 
-    tmp_dir = None
-    if path.is_cloud_path(archive_path):
-        # tarfile/zipfile can't read cloud paths
-        tmp_dir = tempfile.TemporaryDirectory()
-        archive_path = AnyPath(
-            s3.download(archive_path, Path(tmp_dir.name) / archive_path.name)
-        )
-
     # Compile regex
     regex_fct = re.compile(regex)
 
-    # Open tar and zip XML
-    try:
-        if ext.endswith("tar"):
-            with tarfile.open(str(archive_path)) as tar_ds:
-                # file_list is not very useful for TAR files...
-                if file_list is None:
-                    tar_mb = tar_ds.getmembers()
-                    file_list = [mb.name for mb in tar_mb]
-                name = list(filter(regex_fct.match, file_list))[0]
-                tarinfo = tar_ds.getmember(name)
-                file_str = tar_ds.extractfile(tarinfo).read()  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
-        else:  # "zip" (refused formats were checked above)
-            with zipfile.ZipFile(str(archive_path)) as zip_ds:
-                if file_list is None:
-                    file_list = [f.filename for f in zip_ds.filelist]
-                name = list(filter(regex_fct.match, file_list))[0]
-                file_str = zip_ds.read(name)
-    except IndexError as exc:
-        raise FileNotFoundError(
-            f"Impossible to find file {regex} in {path.get_filename(archive_path)}"
-        ) from exc
-    finally:
-        if tmp_dir is not None:
-            tmp_dir.cleanup()
+    # Open tar and zip XML (cloud archives are downloaded first)
+    with _local_copy(archive_path) as archive_path:
+        try:
+            if ext.endswith("tar"):
+                with tarfile.open(str(archive_path)) as tar_ds:
+                    # file_list is not very useful for TAR files...
+                    if file_list is None:
+                        tar_mb = tar_ds.getmembers()
+                        file_list = [mb.name for mb in tar_mb]
+                    name = list(filter(regex_fct.match, file_list))[0]
+                    tarinfo = tar_ds.getmember(name)
+                    file_str = tar_ds.extractfile(tarinfo).read()  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+            else:  # "zip" (refused formats were checked above)
+                with zipfile.ZipFile(str(archive_path)) as zip_ds:
+                    if file_list is None:
+                        file_list = [f.filename for f in zip_ds.filelist]
+                    name = list(filter(regex_fct.match, file_list))[0]
+                    file_str = zip_ds.read(name)
+        except IndexError as exc:
+            raise FileNotFoundError(
+                f"Impossible to find file {regex} in {path.get_filename(archive_path)}"
+            ) from exc
 
     return file_str
 
@@ -309,24 +305,17 @@ def archive(
     archive_path = AnyPath(archive_path)
     folder_path = AnyPath(folder_path)
 
-    tmp_dir = None
-    if path.is_cloud_path(folder_path):
-        tmp_dir = tempfile.TemporaryDirectory()
-        folder_path = s3.download(folder_path, tmp_dir.name)
-
     # Shutil make_archive needs a path without extension
     archive_base = os.path.splitext(str(archive_path))[0]
 
-    # Archive the folder
-    archive_fn = shutil.make_archive(
-        archive_base,
-        format=fmt,
-        root_dir=str(folder_path.parent),
-        base_dir=folder_path.name,
-    )
-
-    if tmp_dir is not None:
-        tmp_dir.cleanup()
+    # Archive the folder (cloud folders are downloaded first)
+    with _local_copy(folder_path) as folder_path:
+        archive_fn = shutil.make_archive(
+            archive_base,
+            format=fmt,
+            root_dir=str(folder_path.parent),
+            base_dir=folder_path.name,
+        )
 
     return AnyPath(archive_fn)
 
@@ -377,6 +366,7 @@ def add_to_zip(
         progress_bar = tqdm(dirs_to_add)
         for dir_to_add_path in progress_bar:
             # Just to be sure, use str instead of Paths
+            tmp_dir = None
             if isinstance(dir_to_add_path, Path):
                 dir_to_add = str(dir_to_add_path)
             elif path.is_cloud_path(dir_to_add_path):
@@ -413,6 +403,8 @@ def add_to_zip(
 
             # Clean tmp
             tmp.cleanup()
+            if tmp_dir is not None:
+                tmp_dir.cleanup()
 
     if tmp_zip is not None:
         # Upload the updated zip back to the cloud and clean the local copy
@@ -440,15 +432,7 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
     """
     archive_path = AnyPath(archive_path)
 
-    tmp_dir = None
-    if path.is_cloud_path(archive_path):
-        # zipfile/tarfile can't read cloud paths
-        tmp_dir = tempfile.TemporaryDirectory()
-        archive_path = AnyPath(
-            s3.download(archive_path, Path(tmp_dir.name) / archive_path.name)
-        )
-
-    try:
+    with _local_copy(archive_path) as archive_path:
         if archive_path.suffix == ".zip":
             try:
                 with zipfile.ZipFile(str(archive_path)) as zip_ds:
@@ -466,9 +450,6 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
                 raise tarfile.ReadError(
                     f"Impossible to open archive: {archive_path}"
                 ) from ex
-    finally:
-        if tmp_dir is not None:
-            tmp_dir.cleanup()
 
     return file_list
 
@@ -593,9 +574,6 @@ def get_archived_rio_path(
             f"{prefix}+file+{archive_path}!{path}" for path in archived_band_paths
         ]
     else:
-        # archived_band_paths = [
-        #     f"{prefix}+file://{archive_path}!{path}" for path in archived_band_paths
-        # ]
         archived_band_paths = [
             f"/vsi{prefix}/{archive_path}/{path}" for path in archived_band_paths
         ]
