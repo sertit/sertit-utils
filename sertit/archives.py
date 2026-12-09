@@ -173,9 +173,9 @@ def read_archived_file(
     """
     archive_path = AnyPath(archive_path)
 
-    # Use this fct to manage tar.gz files (.suffix only returns .gz)
-    # Refuse unsupported formats before downloading: cloud downloads are expensive
-    ext = path.get_ext(archive_path)
+    # Refuse unsupported formats before any I/O: lexical suffix check only
+    # (path.get_ext() would call is_dir(), hitting the network on cloud paths)
+    ext = "".join(archive_path.suffixes)
     if ext.endswith("tar.gz"):
         raise TypeError(
             ".tar.gz files are too slow to read from inside the archive. Please extract them instead."
