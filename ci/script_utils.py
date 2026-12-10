@@ -226,9 +226,3 @@ def assert_chunked_computed(result, text):
             LOGGER.error(
                 f"{text}: You are currently using numpy and therefore your function should load data into memory. However, your output is lazy."
             )
-
-
-def skip_geoutils():
-    from sertit import BACKEND
-
-    return BACKEND == "GeoUtils"

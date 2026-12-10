@@ -190,7 +190,7 @@ exit.
 ## Raster backend: rioxarray / odc-geo → geoutils
 
 `rasters.read` now opens inputs with `geoutils.open_raster` and still returns
-xarray (`sertit.BACKEND == "GeoUtils"`). Behaviour worth knowing:
+xarray. Behaviour worth knowing:
 
 - cloud `UPath` inputs go through fsspec, with the storage options the path
   carries

@@ -800,6 +800,7 @@ def reduce_verbosity(other_loggers: list[str] | None = None) -> None:
         "botocore",
         "botocore.hooks",
         "botocore.auth",
+        "aiobotocore.regions",
         "shapely",
         "shapely.geos",
         "fiona",

@@ -19,12 +19,11 @@
 """
 
 from __future__ import annotations
+from typing import TYPE_CHECKING, Any
 
-import os
-import warnings
-from typing import Any
 
-from upath import UPath
+if TYPE_CHECKING:
+    from upath import UPath
 
 try:
     import cloudpathlib  # sertit 1.x compatibility only, not a dependency
@@ -57,6 +56,10 @@ def AnyPath(*args: Any, **kwargs: Any) -> UPath:
     Example:
         >>> p = AnyPath("/tmp") / "file.txt"  # doctest: +SKIP
     """
+    import os
+    import warnings
+    from upath import UPath
+
     if (
         args
         and str(args[0]).startswith("s3://")
@@ -95,8 +98,6 @@ def AnyPath(*args: Any, **kwargs: Any) -> UPath:
 
         raise AnyPathTypeError(str(e)) from e
 
-
-BACKEND = "GeoUtils"
 
 # flake8: noqa
 from .__meta__ import (
