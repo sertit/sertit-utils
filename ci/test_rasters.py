@@ -103,7 +103,10 @@ def get_xda(raster_path, **kwargs):
 
 def get_xds(raster_path):
     with rasterio.open(str(raster_path)) as ds:
-        ds_name = path.get_filename(ds.name)
+        # Re-attach the source path's storage options: ds.name is a bare string
+        ds_name = path.get_filename(
+            AnyPath(ds.name, **getattr(raster_path, "storage_options", {}))
+        )
     return xr.Dataset({ds_name: get_xda(raster_path)})
 
 
@@ -761,10 +764,18 @@ def test_crop(tmp_path, raster_path, mask):
 
     # Test with mask with Z
     mask_z = geometry.force_3d(mask)
-    crop_z = rasters.crop(xda, mask_z, nodata=xda.rst.nodata)
+    crop_z = rasters.crop(xda, mask_z)
     assert_chunked_computed(crop_z, "Crop 3D")
     xr.testing.assert_equal(crop_xda, crop_z)
     ci.assert_xr_encoding_attrs(crop_xda, crop_z)
+
+
+def test_crop_mask_nodata_deprecation(raster_path, mask):
+    """The nodata argument of crop and mask is deprecated and ignored"""
+    with pytest.deprecated_call():
+        rasters.crop(raster_path, mask, nodata=0)
+    with pytest.deprecated_call():
+        rasters.mask(raster_path, mask, nodata=0)
 
 
 @s3_env

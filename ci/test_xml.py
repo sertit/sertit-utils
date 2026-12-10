@@ -22,7 +22,7 @@ import tempfile
 import pandas as pd
 
 from ci.script_utils import LANDSAT_NAME, xml_path
-from sertit import ci, xml
+from sertit import AnyPath, ci, xml
 
 ci.reduce_verbosity()
 
@@ -119,7 +119,7 @@ def test_xml(landsat_zip):
     ci.assert_val(cv_xml.findtext(".//vczerhgrtz"), None, "Does not exist")
 
     # Write
-    true_xml = str(xml_path() / "true.xml")
+    true_xml = xml_path() / "true.xml"
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_xml = os.path.join(tmp_dir, "tmp.xml")
         xml.write(cv_xml, tmp_xml)
@@ -128,8 +128,9 @@ def test_xml(landsat_zip):
     # Read archive
     # Based on `archives.read_archived_xml`, so it is considered to work.
     # Just test the case with complete path to the archive
-    xml_archived = (
-        f"{landsat_zip}!{LANDSAT_NAME}/LM05_L1TP_200030_20121230_20200820_02_T2_MTL.xml"
+    xml_archived = AnyPath(
+        f"{landsat_zip}!{LANDSAT_NAME}/LM05_L1TP_200030_20121230_20200820_02_T2_MTL.xml",
+        **landsat_zip.storage_options,
     )
 
     ci.assert_xml_equal(

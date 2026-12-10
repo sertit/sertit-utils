@@ -65,8 +65,10 @@ class Polarization(ListEnum):
 
 def get_s3_ci_path():
     """Get S3 CI path"""
-    unistra.define_s3_client()
-    return AnyPath("s3://sertit-ci/sertit_utils")
+    # define_s3_client is deprecated and a no-op: it used to redirect the AWS
+    # config/credentials files to the X: secrets, which s3_storage_options needs
+    unistra._set_aws_file_path()
+    return AnyPath("s3://sertit-ci/sertit_utils", **s3.s3_storage_options())
 
 
 def get_ci_data_path():
@@ -224,9 +226,3 @@ def assert_chunked_computed(result, text):
             LOGGER.error(
                 f"{text}: You are currently using numpy and therefore your function should load data into memory. However, your output is lazy."
             )
-
-
-def skip_geoutils():
-    from sertit import BACKEND
-
-    return BACKEND == "GeoUtils"

@@ -116,10 +116,12 @@ def read_archive(
 
     try:
         if not regex:
-            path, basename = str(path).split("!")
+            archive, basename = str(path).split("!")
             regex = basename
-            if path.startswith("zip://") or path.startswith("tar://"):
-                path = path[5:]
+            if archive.startswith("zip://") or archive.startswith("tar://"):
+                archive = archive[5:]
+            # Keep the original path's storage options for cloud archives
+            path = AnyPath(archive, **getattr(path, "storage_options", {}))
 
         return archives.read_archived_xml(path, regex, file_list=file_list)
 

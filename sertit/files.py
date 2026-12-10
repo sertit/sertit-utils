@@ -31,11 +31,12 @@ from typing import TYPE_CHECKING, Any, Literal
 import dill
 import numpy as np
 import yaml
-from cloudpathlib import CloudPath
 from packaging.version import Version
+from upath import UPath
 
-from sertit import AnyPath, archives, misc, path
+from sertit import AnyPath, archives, misc, path, s3
 from sertit.logs import SU_NAME
+from sertit.path import is_cloud_path
 from sertit.strings import DATE_FORMAT
 
 if TYPE_CHECKING:
@@ -48,7 +49,8 @@ LOGGER = logging.getLogger(SU_NAME)
 
 def remove(path: AnyPathStrType) -> None:
     """
-    Deletes a file or a directory (recursively) using :code:`shutil.rmtree` or :code:`os.remove`.
+    Deletes a file or a directory (recursively) using :code:`shutil.rmtree` or :code:`unlink`,
+    or fsspec's :code:`rm` for cloud paths (recursive for directories).
 
     Args:
         path (AnyPathStrType): Path to be removed
@@ -67,7 +69,11 @@ def remove(path: AnyPathStrType) -> None:
 
     elif path.is_dir():
         try:
-            shutil.rmtree(path)
+            if is_cloud_path(path):
+                # shutil cannot handle cloud paths: remove recursively through fsspec
+                path.fs.rm(str(path), recursive=True)
+            else:
+                shutil.rmtree(str(path))
         except OSError:  # pragma: no cover
             LOGGER.debug(f"Impossible to remove the directory {path}", exc_info=True)
 
@@ -157,13 +163,13 @@ def copy(src: AnyPathStrType, dst: AnyPathStrType) -> AnyPathType:
 
     out: AnyPathType
     if path.is_cloud_path(src):
-        out = src.download_to(dst)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+        out = AnyPath(s3.download(src, dst))
     else:
         try:
             if src.is_dir():
-                out = AnyPath(shutil.copytree(src, dst))
-            elif os.path.isfile(src):
-                out = AnyPath(shutil.copy2(src, dst))
+                out = AnyPath(shutil.copytree(str(src), str(dst)))
+            elif os.path.isfile(str(src)):
+                out = AnyPath(shutil.copy2(str(src), str(dst)))
         except shutil.Error:  # pragma: no cover
             LOGGER.debug("Error in copy!", exc_info=True)
             out = src
@@ -253,7 +259,7 @@ def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict[str, A
         {'A': 1, 'B': 2}
     """
 
-    with open(json_file) as file:
+    with AnyPath(json_file).open() as file:
         data = json.load(file, cls=CustomDecoder)
         if print_file:
             LOGGER.debug(
@@ -289,7 +295,7 @@ def save_json(json_dict: dict[str, Any], output_json: AnyPathStrType, **kwargs) 
     kwargs["indent"] = kwargs.get("indent", 3)
     kwargs["cls"] = kwargs.get("cls", CustomJsonEncoder)
 
-    with open(output_json, "w") as output_file:
+    with AnyPath(output_json).open("w") as output_file:
         # Options json.dump doesn't accept are handled by 'strip_kwargs'
         json.dump(json_dict, output_file, **kwargs)
 
@@ -316,7 +322,7 @@ class CustomYamlDumper(yaml.SafeDumper):
         super().__init__(*args, **kwargs)
         # Register representers
         self.add_multi_representer(Path, _represent_paths)
-        self.add_multi_representer(CloudPath, _represent_paths)
+        self.add_multi_representer(UPath, _represent_paths)
         self.add_multi_representer(np.number, _represent_np_types)
         self.add_multi_representer(Enum, _represent_enums)
 
@@ -339,7 +345,7 @@ def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict[str, A
         ...     read_yaml(yaml_path, print_file=False)
         {'A': 1, 'B': 2}
     """
-    with open(yaml_file) as f:
+    with AnyPath(yaml_file).open() as f:
         data = yaml.safe_load(f)
         if print_file:
             LOGGER.debug(
@@ -372,7 +378,7 @@ def save_yaml(yaml_dict: dict[str, Any], output_yaml: AnyPathStrType, **kwargs) 
     kwargs["indent"] = kwargs.get("indent", 2)
     kwargs["Dumper"] = kwargs.get("Dumper", CustomYamlDumper)
 
-    with open(output_yaml, "w") as output_file:
+    with AnyPath(output_yaml).open("w") as output_file:
         # Options yaml.dump doesn't accept are handled by 'strip_kwargs'
         yaml.dump(yaml_dict, output_file, **kwargs)
 
@@ -393,7 +399,7 @@ def save_obj(obj: Any, path: AnyPathStrType, **kwargs) -> None:
         ...     output_pkl = AnyPath(tmp) / "obj.pkl"
         ...     save_obj({"A": [1, 2, 3], "B": datetime(2020, 1, 1)}, output_pkl)
     """
-    with open(path, "wb+") as file:
+    with AnyPath(path).open("wb+") as file:
         # Options dill.dump doesn't accept are handled by 'strip_kwargs'
         dill.dump(obj, file, **kwargs)
 
@@ -416,7 +422,7 @@ def load_obj(path: AnyPathStrType) -> Any:
         {'A': [1, 2, 3]}
 
     """
-    with open(path, "rb") as file:
+    with AnyPath(path).open("rb") as file:
         return dill.load(file)
 
 

@@ -4,12 +4,23 @@
 
 - **BREAKING CHANGES**: Switch from `rioxarray` / `odc-geo` raster backend to `geoutils`  ([#87](https://github.com/sertit/sertit-utils/issues/87), ([#27](https://github.com/sertit/sertit-utils/issues/27)))
    - Drop `rasters.get_nodata_value_from_xr()` as the nodata is easier to access with GeoUtils
-   - Drop nodata argument in `rasters.mask`, `rasters.crop`
+   - Drop nodata argument in `rasters.mask`, `rasters.crop`; passing it warns and is ignored
    - Drop `dst_transform`, `gcps`, `rpcs`, `use_dask` in `rasters.reproject`, as these arguments are derived from the DataArray itself with GeoUtils
    - Rename `crs_paths`, `crs_merged_path` into `rasters_paths`, `merged_path` in `rasters.merge_gtiff`
+   - Rename `method` into `merge_algorithm` in `rasters.merge_gtiff` to conform to GeoUtils
    - Use `shape` instead of `size` in `rasters.read` to conform to GeoUtils
    - Use `altitude` instead of `zenith` in `rasters.hillshade` to conform to GDAL
    - Remove kwargs in `geometry.buffer`
+- **BREAKING CHANGES**: Switch cloud paths from `cloudpathlib` to `universal_pathlib` (UPath) ([#4](https://github.com/sertit/sertit-utils/issues/4))
+   - `AnyPath` returns `UPath`; drop `s3.S3Client`; sertit no longer injects its S3 settings at import
+   - Build cloud paths with `UPath` + `s3.s3_storage_options()`: they carry their own storage options, read by `rasters.read`/`vectors.read`; cloud paths given as `str` warn to prefer a `UPath`
+   - Warn when a bare `s3://` path is built with the legacy `AWS_S3_ENDPOINT` set and no `AWS_ENDPOINT_URL` (botocore does not read the legacy name)
+   - `s3.define_s3_client` / `unistra.define_s3_client`: deprecated no-ops; the builder is public as `s3.define_s3_filesystem`
+   - New `s3.download(src, dst)` streams a cloud object to disk, replacing cloudpathlib's `download_to`
+   - `s3.s3_env` / `s3.temp_s3` export the resolved `AWS_*` vars in scope (anonymous access is not bridged) and restore the prior config on exit
+   - Rename `in_house_s3_configs` key `"cloudpathlib"` to `"s3fs"` and `profile_name` to `profile`
+   - Keep cloudpathlib compatibility for 1.x migrations (deprecation warnings, `AnyPathTypeError` bridged)
+   - `files.remove` recurses into cloud directories; `archives.add_to_zip` updates cloud zips in place
 - **BREAKING CHANGES**: Drop `rasters.reproject`'s `ortho_path` to better comply with dask workflows (writing parts should be kept outside of functions) ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))
@@ -26,9 +37,8 @@
 - FIX: `reproject`: in-memory fallback raised a `TypeError` (comparison of the exception object with a string)
 - FIX: `logs.reset_logging` set the non-existent `manager.disabled` attribute instead of `manager.disable`
 - FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
-- CI: Add `ty` (type checker) to pre-commit
+- DEPS: Move `s3fs` from `dask` extra to base dependencies
 - DOC: Various updates and corrections ([#30(https://github.com/sertit/sertit-utils/issues/30))
-- CI: Test correctly minimal and optional deps
 - CI: Test dask laziness at function level rather than test level ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - CI: De-duplicate CI files between `rasters` and `rasters_rio`
 - CI: Allow the use of s3 storage as long as `CI_SERTIT_S3` is set to 1

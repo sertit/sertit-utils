@@ -46,7 +46,7 @@ that the higher-level libraries such as [EOReader](https://github.com/sertit/eor
 2. **Optional-dependency contract**: with a base-only install (`pip install sertit`), every module imports, and every guarded function fails fast with a friendly `ImportError` naming the pip extra to install. Guards are declared with `@requires(("module", "extra"))` (`sertit/utils.py`); `ci/import_check.py` discovers them through the `_sertit_requires` marker, so a new guard is tested automatically.
 3. **Lazy by default**: with dask enabled, raster functions keep the arrays chunked until the user computes. Tests enforce this with `CI_SERTIT_TEST_LAZY` and `assert_chunked_computed` (`ci/script_utils.py`); not-yet-lazy functions are marked with `is_not_lazy_yet`.
 4. **Environment variables as configuration**: no config file. Behaviour-changing variables are declared with docstrings in the module that uses them; the docstrings are the source of truth and are rendered in the API docs.
-5. **Cloud-ready paths**: anything that may point to S3 goes through `AnyPath` (re-exported from `sertit/__init__.py`). Never use raw `os.path` on such paths.
+5. **Cloud-ready paths**: anything that may point to S3 goes through `AnyPath` (re-exported from `sertit/__init__.py`). Never use raw `os.path` on such paths. Cloud paths carry their own storage options (s3fs-style: `endpoint_url`, `key`, `secret`, ...) — sertit injects nothing globally. Provide them with `s3.s3_storage_options()` at construction, with botocore's standard environment variables (`AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE`, resolved by s3fs itself for bare paths), or within an `s3.s3_env` / `s3.temp_s3` context, which also exports the resolved configuration as these standard variables for its scope (anonymous access is not bridged: carry explicit options with `no_sign_request`).
 6. **Errors**: user-facing errors derive from `SertitException` (`sertit/exception.py`).
 
 ---
@@ -143,7 +143,7 @@ from __future__ import annotations
 
 import os  # stdlib
 import numpy as np  # third-party
-from cloudpathlib import AnyPath  # cloudpathlib
+from upath import UPath as AnyPath  # universal_pathlib
 
 from sertit import path  # sertit submodules
 ```
@@ -201,7 +201,7 @@ conda-forge packaging follows automatically.
 1. **Optional-dependency cascade**: geoutils imports rasterio and rioxarray at module level, so a missing one fails the geoutils import too. `ci/expected_imports.py` encodes these cascades; update it when a message changes.
 2. **Base install**: `pytest_minimal` runs on a bare Python image. A module-level hard import of an optional dependency breaks it; the import suites catch it, the regular tests do not.
 3. **Dask laziness**: never force materialisation in a function that must stay lazy; use `is_not_lazy_yet` for the exceptions, and keep them few.
-4. **Cloud paths**: always `AnyPath`; S3 objects are byte-ranged, so reading a whole file from S3 when a window suffices is a bug.
+4. **Cloud paths**: always `AnyPath`; S3 objects are byte-ranged, so reading a whole file from S3 when a window suffices is a bug. A cloud path given or converted as `str` loses its storage options (`str()` drops them): pass a `UPath` carrying its options, or configure access with `s3.s3_storage_options()`, the standard AWS environment variables, or an `s3_env` / `temp_s3` context.
 5. **Test data**: do NOT commit test rasters, products, stacks, or derived outputs. `check-added-large-files` (1600 kB) is a backstop, not a license.
 6. **SNAP**: changes touching `snap.py` need the `gpt` executable; without it, state so in the PR description and let CI validate.
 7. **Copyright year**: updated project-wide at release time (`DOC:` commit), never as a side effect.

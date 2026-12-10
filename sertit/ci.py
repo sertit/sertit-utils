@@ -39,7 +39,7 @@ except ModuleNotFoundError:  # pragma: no cover
     assert_geoseries_equal = None
     assert_geometries_equal = None
 
-from sertit import AnyPath, dask, files, rasters, s3, utils
+from sertit import AnyPath, dask, files, path, rasters, s3, utils
 from sertit.logs import SU_NAME
 
 if TYPE_CHECKING:
@@ -411,17 +411,19 @@ def assert_dir_equal(path_1: AnyPathStrType, path_2: AnyPathStrType) -> None:
     assert path_1.is_dir(), f"{path_1} is not a directory!"
     assert path_2.is_dir(), f"{path_2} is not a directory!"
 
-    dcmp = filecmp.dircmp(path_1, path_2)
-    try:
-        assert dcmp.left_only == [], (
-            f"More files in {path_1}!\n{pprint.pformat(list(dcmp.left_only))}"
-        )
-        assert dcmp.right_only == [], (
-            f"More files in {path_2}!\n{pprint.pformat(list(dcmp.right_only))}"
-        )
-    except FileNotFoundError:
-        files_1 = [AnyPath(p).name for p in AnyPath(path_1).iterdir()]
-        files_2 = [AnyPath(p).name for p in AnyPath(path_2).iterdir()]
+    if path.is_cloud_path(path_1) or path.is_cloud_path(path_2):
+        # Cloud paths have no local fspath filecmp.dircmp can scan (it raises on
+        # "s3://..."): compare top-level children by name via iterdir() instead
+        def _children(p):
+            return [
+                AnyPath(c).name
+                for c in AnyPath(p).iterdir()
+                # Skip S3 directory marker objects (neither file nor dir)
+                if AnyPath(c).is_dir() or AnyPath(c).is_file()
+            ]
+
+        files_1 = _children(path_1)
+        files_2 = _children(path_2)
 
         for f1 in files_1:
             assert f1 in files_2, (
@@ -432,6 +434,14 @@ def assert_dir_equal(path_1: AnyPathStrType, path_2: AnyPathStrType) -> None:
             assert f2 in files_1, (
                 f"File missing!\n{f2} not in {pprint.pformat(files_1)}"
             )
+    else:
+        dcmp = filecmp.dircmp(str(path_1), str(path_2))
+        assert dcmp.left_only == [], (
+            f"More files in {path_1}!\n{pprint.pformat(list(dcmp.left_only))}"
+        )
+        assert dcmp.right_only == [], (
+            f"More files in {path_2}!\n{pprint.pformat(list(dcmp.right_only))}"
+        )
 
 
 def _prepare_geoms(
@@ -790,6 +800,7 @@ def reduce_verbosity(other_loggers: list[str] | None = None) -> None:
         "botocore",
         "botocore.hooks",
         "botocore.auth",
+        "aiobotocore.regions",
         "shapely",
         "shapely.geos",
         "fiona",
@@ -808,6 +819,9 @@ def reduce_verbosity(other_loggers: list[str] | None = None) -> None:
         "distributed.core",
         "distributed.http.proxy",
         "distributed.batched",
+        "s3fs",
+        "fsspec",
+        "bokeh",
     ]
     if other_loggers:
         loggers += other_loggers

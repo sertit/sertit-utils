@@ -159,7 +159,7 @@ intersphinx_mapping = {
     "rioxarray": ("https://vylor.github.io/rioxarray/latest/", None),
     "geopandas": ("https://geopandas.org/en/latest", None),
     "xarray": ("https://docs.xarray.dev/en/latest", None),
-    "cloudpathlib": ("https://cloudpathlib.drivendata.org/stable/", None),
+    "universal_pathlib": ("https://universal-pathlib.readthedocs.io/en/latest/", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
 }
 

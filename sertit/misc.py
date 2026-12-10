@@ -634,7 +634,7 @@ def chdir(newdir: AnyPathStrType) -> Generator[None]:
     """
     newdir = AnyPath(newdir)
     prevdir = os.getcwd()
-    os.chdir(os.path.expanduser(newdir))
+    os.chdir(os.path.expanduser(str(newdir)))
     try:
         yield
     finally:

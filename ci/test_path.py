@@ -15,6 +15,7 @@
 # limitations under the License.
 """Script testing the files"""
 
+import logging
 import os
 import tempfile
 
@@ -262,8 +263,92 @@ def test_get_file_in_dir():
         )
 
 
-def test_cloud_path(tmp_path):
+def test_cloud_path(tmp_path, caplog):
     """Test cloud path"""
     ci.assert_val(path.is_cloud_path(tmp_path), False, "Local dir")
+    ci.assert_val(path.is_path(AnyPath(str(tmp_path / "x.tif"))), True, "Local UPath")
     ci.assert_val(path.is_cloud_path("s3://test"), True, "Cloud dir")
     ci.assert_val(path.is_cloud_path(1), False, "Not a path")
+
+    # Cloud path given as str warns to prefer a UPath, everything else is silent
+    with caplog.at_level(logging.WARNING):
+        path.warn_cloud_path_as_str("s3://test")
+        assert "Cloud path given as str" in caplog.text
+        caplog.clear()
+        path.warn_cloud_path_as_str(AnyPath("s3://test"))
+        path.warn_cloud_path_as_str(tmp_path)
+        path.warn_cloud_path_as_str(1)
+        assert "Cloud path given as str" not in caplog.text
+
+
+def test_cloudpathlib_compat():
+    """cloudpathlib paths are accepted with a deprecation warning (sertit 1.x compatibility)"""
+    cloudpathlib = pytest.importorskip("cloudpathlib")
+    from cloudpathlib.exceptions import AnyPathTypeError
+
+    cp_path = cloudpathlib.AnyPath("s3://bucket/key.tif")
+
+    with pytest.warns(DeprecationWarning):
+        converted = AnyPath(cp_path)
+    assert str(converted) == "s3://bucket/key.tif"
+
+    with pytest.warns(DeprecationWarning):
+        assert path.is_path(cp_path)
+    with pytest.warns(DeprecationWarning):
+        assert path.is_cloud_path(cp_path)
+
+    # Invalid inputs raise cloudpathlib's AnyPathTypeError when it is installed
+    with pytest.raises(AnyPathTypeError):
+        AnyPath(42)
+
+
+def test_any_path_passthrough_and_fallback(tmp_path, monkeypatch):
+    """UPath/pathlib inputs pass through silently; without cloudpathlib, TypeError stays plain"""
+    import warnings
+
+    from upath import UPath
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # any warning would fail the passthrough
+        u = AnyPath(UPath(str(tmp_path)))
+        assert isinstance(u, UPath) and str(u) == str(tmp_path)
+        p = AnyPath(tmp_path)  # pathlib.Path input
+        assert isinstance(p, UPath) and str(p) == str(tmp_path)
+
+    # Simulate a base install without cloudpathlib: invalid input keeps the plain TypeError
+    monkeypatch.setattr("sertit.cloudpathlib", None)
+    with pytest.raises(TypeError) as excinfo:
+        AnyPath(42)
+    assert type(excinfo.value) is TypeError
+
+
+def test_anypath_legacy_s3_endpoint_warning(monkeypatch):
+    """Bare s3:// paths warn when AWS_S3_ENDPOINT is set without AWS_ENDPOINT_URL"""
+    import warnings
+
+    monkeypatch.setenv("AWS_S3_ENDPOINT", "https://s3.example.com")
+    monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
+
+    with pytest.warns(UserWarning, match="AWS_S3_ENDPOINT"):
+        AnyPath("s3://bucket/key.tif")
+
+    # Standard variable set: botocore's chain resolves the endpoint, no warning
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "https://s3.example.com")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        AnyPath("s3://bucket/key.tif")
+    assert not [w for w in caught if "AWS_S3_ENDPOINT" in str(w.message)]
+
+    # Explicit endpoint_url: no warning
+    monkeypatch.delenv("AWS_ENDPOINT_URL")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        AnyPath("s3://bucket/key.tif", endpoint_url="https://s3.example.com")
+    assert not [w for w in caught if "AWS_S3_ENDPOINT" in str(w.message)]
+
+    # Legacy variable unset: no warning
+    monkeypatch.delenv("AWS_S3_ENDPOINT")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        AnyPath("s3://bucket/key.tif")
+    assert not [w for w in caught if "AWS_S3_ENDPOINT" in str(w.message)]

@@ -59,6 +59,7 @@ from sertit import (
     os_utils,
     path,
     perf,
+    s3,
     strings,
     vectors,
     xml,
@@ -172,7 +173,7 @@ def any_raster_to_rio_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
     Allows a function to ingest AnyRasterType and convert it into a rasterio.DatasetReader:
 
-    - a path (:code:`Path`, :code:`CloudPath` or :code:`str`)
+    - a path (:code:`Path`, :code:`UPath` or :code:`str`)
     - a :code:`xarray.Dataset` or a :code:`xarray.DataArray`
     - a :code:`rasterio.DatasetWriter` or :code:`rasterio.DatasetReader`
     - :code:`rasterio` dataset after reading, its array and metadata: (np.ndarray, dict)
@@ -220,7 +221,7 @@ def any_raster_to_rio_ds(function: Callable[..., Any]) -> Callable[..., Any]:
         """
         # Input is a path: open it with rasterio
         if path.is_path(any_raster_type):
-            # GOTCHA: rasterio and cloudpathlib are not really compatible, so passing a CloudPath directly to rasterio (without turning it into a string) with cache the file!
+            # GOTCHA: rasterio and universal_pathlib are not really compatible, so passing a UPath directly to rasterio (without turning it into a string) with cache the file!
             # This is really not ideal, so use the string conversion instead
             with rasterio.open(str(any_raster_type)) as ds:
                 out = function(ds, *args, **kwargs)
@@ -1590,7 +1591,7 @@ def merge_vrt(
         crs_path = AnyPath(crs_path)
         # Download file if VRT is needed
         if path.is_cloud_path(crs_path):
-            crs_path = crs_path.download_to(merged_path.parent)  # type: ignore[union-attr,assignment] # ty: ignore[missing-union-attribute]
+            crs_path = s3.download(crs_path, merged_path.parent / crs_path.name)
 
         with rasterio.open(str(crs_path)) as src:
             if first_crs is None:
@@ -1603,7 +1604,9 @@ def merge_vrt(
                         # At this point 'vrt' is a full dataset with dimensions,
                         # CRS, and spatial extent matching 'vrt_options'.
                         new_crs_name = path.get_filename(crs_path) + f"_{crs_epsg}.vrt"
-                        new_crs_path = os.path.join(merged_path.parent, new_crs_name)
+                        new_crs_path = os.path.join(
+                            str(merged_path.parent), new_crs_name
+                        )
                         rio_shutil.copy(vrt, new_crs_path, driver="vrt")
 
                         try:
@@ -1629,7 +1632,7 @@ def merge_vrt(
         crs_paths_cp[i] = crs_path
 
     # Create relative paths
-    vrt_root = os.path.dirname(merged_path)
+    vrt_root = os.path.dirname(str(merged_path))
     try:
         if abs_path:
             paths = [strings.to_cmd_string(path.to_abspath(p)) for p in crs_paths_cp]

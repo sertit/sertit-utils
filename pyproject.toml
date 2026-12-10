@@ -37,7 +37,8 @@ dependencies = [
     "dill",
     "psutil",
     "pyyaml",
-    "cloudpathlib[s3]>=0.15.0",
+    "universal_pathlib>=0.3",
+    "s3fs",
     "xarray>=2024.06.0",
 ]
 
@@ -51,13 +52,14 @@ colorlog = ["colorlog"]
 # geoutils already pulls in geopandas and rasterio (see
 # https://github.com/GlacioHack/geoutils/issues/1026), but they are listed
 # explicitly so this extra keeps working if geoutils ever drops a dep.
+# TODO: pin geoutils>0.3.0 once released: sertit's cloud reads rely on its
+# UPath/fsspec filesystem resolution (geoutils._io._resolve_filesystem)
 geo = ["geopandas>=0.14.4", "geoutils", "rasterio>=1.3.10", "rioxarray>=0.15.0", "xdem>=0.2.0"]
 nearest_neighbors = ["scikit-learn>=1.4.2"]
 dask =  [
     "sertit[geo]",
     # dask related libraries (to not use dask[complete])
     "dask[distributed]>=2024.5.1",
-    "s3fs",
     # rasters libraries leveraging dask
     "odc-geo[tiff]>=0.5.0",
     "dask-geopandas",

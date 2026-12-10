@@ -28,7 +28,7 @@ from rasterio import CRS
 from shapely import wkt
 
 from ci.script_utils import KAPUT_KWARGS, LANDSAT_NAME, s3_env, vectors_path
-from sertit import archives, ci, files, path, vectors
+from sertit import AnyPath, archives, ci, files, path, vectors
 from sertit.logs import SU_NAME
 from sertit.vectors import EPSG_4326, DataSourceError
 
@@ -269,7 +269,7 @@ def test_gml():
 def test_write(tmp_path, filename):
     vect_path = vectors_path() / filename
     vect = vectors.read(vect_path)
-    vect_out_path = os.path.join(tmp_path, os.path.basename(vect_path))
+    vect_out_path = os.path.join(tmp_path, vect_path.name)
     vectors.write(vect, vect_out_path)
     vect_out = vectors.read(vect_out_path)
 
@@ -349,7 +349,12 @@ def test_read_archived(landsat_prod, landsat_zip, landsat_tar):
 
     ci.assert_geom_equal(
         map_overlay_extracted,
-        vectors.read(f"{landsat_zip}!{LANDSAT_NAME}/{map_overlay}"),
+        vectors.read(
+            AnyPath(
+                f"{landsat_zip}!{LANDSAT_NAME}/{map_overlay}",
+                **landsat_zip.storage_options,
+            )
+        ),
     )
     ci.assert_geom_equal(
         map_overlay_extracted,
@@ -365,6 +370,14 @@ def test_read_archived(landsat_prod, landsat_zip, landsat_tar):
         map_overlay_extracted,
         vectors.read(landsat_tar, archive_regex=map_overlay_regex, file_list=file_list),
     )
+
+
+def test_read_tar_gz_raises(tmp_path):
+    """.tar.gz archives are refused upfront: too slow to be read from inside"""
+    tar_gz_path = tmp_path / "product.tar.gz"
+    tar_gz_path.write_bytes(b"not really a tar.gz")
+    with pytest.raises(TypeError, match="too slow"):
+        vectors.read(tar_gz_path)
 
 
 @s3_env

@@ -16,6 +16,8 @@ maxdepth: 2
 caption: Contents:
 ---
 notebooks/01_getting_started.ipynb
+notebooks/02_migration_from_1x.ipynb
+migration_v1_to_v2
 ```
 
 ```{eval-rst}
