@@ -31,6 +31,7 @@ from sertit.logs import SU_NAME
 from sertit.s3 import (
     USE_S3_STORAGE,
     _botocore_env_from_s3fs,
+    define_s3_client,
     gdal_args_from_storage_options,
     s3_env,
     s3_storage_options,
@@ -440,3 +441,9 @@ def test_rasterio_env():
 
     with pytest.raises(AssertionError):
         _fct()
+
+
+def test_define_s3_client_deprecated():
+    """define_s3_client is a deprecated no-op kept for sertit 1.x compatibility"""
+    with pytest.warns(DeprecationWarning):
+        assert define_s3_client() is None

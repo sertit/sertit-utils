@@ -764,10 +764,18 @@ def test_crop(tmp_path, raster_path, mask):
 
     # Test with mask with Z
     mask_z = geometry.force_3d(mask)
-    crop_z = rasters.crop(xda, mask_z, nodata=xda.rst.nodata)
+    crop_z = rasters.crop(xda, mask_z)
     assert_chunked_computed(crop_z, "Crop 3D")
     xr.testing.assert_equal(crop_xda, crop_z)
     ci.assert_xr_encoding_attrs(crop_xda, crop_z)
+
+
+def test_crop_mask_nodata_deprecation(raster_path, mask):
+    """The nodata argument of crop and mask is deprecated and ignored"""
+    with pytest.deprecated_call():
+        rasters.crop(raster_path, mask, nodata=0)
+    with pytest.deprecated_call():
+        rasters.mask(raster_path, mask, nodata=0)
 
 
 @s3_env

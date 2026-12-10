@@ -65,7 +65,9 @@ class Polarization(ListEnum):
 
 def get_s3_ci_path():
     """Get S3 CI path"""
-    unistra.define_s3_client()
+    # define_s3_client is deprecated and a no-op: it used to redirect the AWS
+    # config/credentials files to the X: secrets, which s3_storage_options needs
+    unistra._set_aws_file_path()
     return AnyPath("s3://sertit-ci/sertit_utils", **s3.s3_storage_options())
 
 

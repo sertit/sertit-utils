@@ -29,6 +29,7 @@ from sertit import ci, misc, rasters, s3
 from sertit.ci import AWS_ACCESS_KEY_ID, AWS_S3_ENDPOINT, AWS_SECRET_ACCESS_KEY
 from sertit.unistra import (
     _get_db_path,
+    define_s3_client,
     get_db2_path,
     get_db3_path,
     get_geodatastore,
@@ -67,7 +68,7 @@ def core_fct():
     with tempenv.TemporaryEnvironment(
         {s3.USE_S3_STORAGE: "1", AWS_S3_ENDPOINT: None, CI_SERTIT_S3: "1"}
     ):
-        # Test s3_env and define_s3_client (called inside)
+        # Test s3_env and its internal S3 filesystem setup (called inside)
         raster_path = AnyPath(
             "s3://sertit-ci/sertit_utils",
             **s3.s3_storage_options(endpoint="s3.unistra.fr"),
@@ -96,7 +97,7 @@ def core_fct():
             CI_SERTIT_S3: "1",
         }
     ):
-        # Test s3_env and define_s3_client (called inside)
+        # Test s3_env and its internal S3 filesystem setup (called inside)
         raster_path = AnyPath(
             "s3://sertit-ci/sertit_utils",
             **s3.s3_storage_options(endpoint="s3.unistra.fr", profile_name="unistra"),
@@ -142,3 +143,9 @@ def test_mnt():
 
     with pytest.raises(NotADirectoryError):
         _get_db_path(5)
+
+
+def test_define_s3_client_deprecated():
+    """define_s3_client is a deprecated no-op kept for sertit 1.x compatibility"""
+    with pytest.warns(DeprecationWarning):
+        assert define_s3_client() is None

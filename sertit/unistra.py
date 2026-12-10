@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sertit import AnyPath, s3
-from sertit.logs import SU_NAME
+from sertit.logs import SU_NAME, deprecation_warning
 from sertit.s3 import USE_S3_STORAGE, temp_s3
 
 if TYPE_CHECKING:
@@ -124,28 +124,24 @@ def unistra_s3() -> Generator[None]:
 
 def define_s3_client():
     """
-    Define Unistra's S3 client
+    Define Unistra's S3 client. Deprecated no-op kept for sertit 1.x compatibility:
+    it only warns, it does nothing.
 
-    This function searches for the S3 configuration in many places.
-    It applies a precedence between the configuration variables, which might be useful:
-    from least to greatest (the last listed variables override all the others):
-
-    1. AWS profile
-    2. AWS environment variable
-
-    The "unistra" profile is first read from X:/SI/Secrets/AWS/config and X:/SI/Secrets/AWS/credentials.
-    If these files do not exist, it falls back to the local files $USER/.aws/config and $USER/.aws/credentials.
-
-    You can use the ready-to-use environments provided by Sertit, or ask for S3 credentials.
+    Since sertit 2.0 nothing is configured globally anymore: use :func:`s3_env` or
+    :func:`unistra_s3` scopes, which export the resolved Unistra configuration as
+    :code:`AWS_*` environment variables, or attach
+    :func:`sertit.s3.s3_storage_options` to the cloud paths.
 
     Returns:
-        s3fs.S3FileSystem: The Unistra S3 filesystem, registered in the fsspec cache
+        None
 
     """
-    _set_aws_file_path()
-    if does_unistra_profile_exist():
-        return s3.define_s3_client(endpoint=UNISTRA_S3_ENDPOINT, profile_name="unistra")
-    return s3.define_s3_client(endpoint=UNISTRA_S3_ENDPOINT)
+    deprecation_warning(
+        "define_s3_client is deprecated and does nothing since sertit 2.0: cloud paths"
+        " are not configured globally anymore. Use unistra's s3_env or unistra_s3"
+        " scopes, or attach s3_storage_options() to the cloud paths."
+    )
+    return None
 
 
 def get_geodatastore() -> AnyPathType:

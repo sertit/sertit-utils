@@ -424,7 +424,8 @@ def mask(
         xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
-        **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used)
+        **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
+            :code:`nodata` is deprecated and ignored
 
     Returns:
         AnyXrDataStructure: Masked array as a xarray
@@ -443,6 +444,12 @@ def mask(
         >>> mask1 == mask2
         True
     """
+    if "nodata" in kwargs:
+        logs.deprecation_warning(
+            "'nodata' is deprecated in 'mask': the argument is ignored and the original nodata is kept. "
+            "Set the nodata value on the result if needed."
+        )
+
     all_touched = kwargs.get("all_touched")
 
     return xda.copy(data=xda.rst.clip(shapes, all_touched=all_touched).data)
@@ -538,7 +545,8 @@ def crop(
         xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
-        **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used)
+        **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
+            :code:`nodata` is deprecated and ignored
 
     Returns:
         AnyXrDataStructure: Cropped array as a xarray
@@ -557,6 +565,12 @@ def crop(
         >>> cropped1 == cropped2
         True
     """
+    if "nodata" in kwargs:
+        logs.deprecation_warning(
+            "'nodata' is deprecated in 'crop': the argument is ignored and the raster's own nodata is kept. "
+            "Set the nodata value on the result if needed."
+        )
+
     all_touched = kwargs.get("all_touched")
     crop_xda = xds.rst.clip(mask=shapes, all_touched=all_touched).rst.crop(shapes)
     crop_xda = set_metadata(crop_xda, xds)
@@ -2241,8 +2255,7 @@ def reproject(
     transformer_options = None
     if src_xda.rst.rpcs is not None:
         # Convert to Paths
-        # ty: dem_path is None only when RPCs are not involved, unreachable here
-        dem_path = AnyPath(dem_path)  # ty: ignore[invalid-argument-type]
+        dem_path = AnyPath(dem_path)
 
         # Manage caching folder if needed
         if caching_folder is not None:

@@ -28,7 +28,7 @@ from typing import Any
 import s3fs
 
 from sertit import utils
-from sertit.logs import SU_NAME
+from sertit.logs import SU_NAME, deprecation_warning
 from sertit.types import AnyPathStrType
 
 LOGGER = logging.getLogger(SU_NAME)
@@ -258,8 +258,8 @@ def s3_env(*args, **kwargs):
         def s3_env_wrapper(*_args, **_kwargs):
             """S3 environment wrapper"""
             if int(os.getenv(use_s3, 1)):
-                # Define S3 client for S3 paths
-                define_s3_client(**kwargs)
+                # Build the S3 filesystem for S3 paths
+                define_s3_filesystem(**kwargs)
                 os.environ[use_s3] = "1"
                 LOGGER.info("Using S3 files")
                 # Save and restore GDAL config options (None values clear them)
@@ -324,7 +324,7 @@ def temp_s3(
         profile_name (str): The name of your AWS profile
         requester_pays (bool): True if the endpoint uses "requester pays"
         no_sign_request (bool): True if the endpoint is in open access
-        **kwargs: Other arguments passed to :code:`define_s3_client`
+        **kwargs: Other arguments passed to :code:`s3_args`
 
     Yields:
         s3fs.S3FileSystem: The S3 filesystem, registered in the fsspec cache
@@ -362,7 +362,7 @@ def temp_s3(
     prev_env = {k: os.environ.get(k) for k in env_keys}
     prev_gdal = {k: get_gdal_config_option(k) for k in args_pyogrio}
 
-    # Define S3 client for S3 paths
+    # Build the S3 filesystem for S3 paths
     try:
         set_gdal_config_options(args_pyogrio)
         with rasterio.Env(**args_rasterio):
@@ -370,7 +370,7 @@ def temp_s3(
             # reinstate these keys in the GDAL config on exit
             for k, v in env_keys.items():
                 os.environ[k] = v
-            yield define_s3_client(
+            yield define_s3_filesystem(
                 endpoint=endpoint,
                 profile_name=profile_name,
                 requester_pays=requester_pays,
@@ -482,7 +482,7 @@ def temp_gdal_config(
         set_gdal_config_options(previous)
 
 
-def define_s3_client(
+def define_s3_filesystem(
     endpoint=None,
     profile_name=None,
     requester_pays: bool = False,
@@ -490,10 +490,13 @@ def define_s3_client(
     **kwargs,
 ):
     """
-    Define the S3 filesystem and register it in the fsspec cache.
-    This function searches for the S3 configuration in many places.
-    It applies a precedence between the configuration variables, which might be useful:
-    from least to greatest (the last listed variables override all the others):
+    Build the S3 filesystem from the resolved configuration.
+
+    Public counterpart of the deprecated :func:`define_s3_client`, without its
+    warning; :func:`s3_env` and :func:`temp_s3` use it. This function searches
+    for the S3 configuration in many places. It applies a precedence between
+    the configuration variables, which might be useful: from least to greatest
+    (the last listed variables override all the others):
 
     1. AWS profile
     2. Given arguments
@@ -505,7 +508,7 @@ def define_s3_client(
             Defaults to the default profile in the AWS configuration file.
         requester_pays (bool): True if the endpoint uses "requester pays"
         no_sign_request (bool): True if the endpoint is in open access
-        **kwargs: Other arguments passed to the S3 client
+        **kwargs: Other arguments passed to :code:`s3_args`
 
     Returns:
         s3fs.S3FileSystem: The S3 filesystem, registered in the fsspec cache
@@ -519,6 +522,39 @@ def define_s3_client(
     args = s3_args(**kwargs_cp)
     fs = s3fs.S3FileSystem(**args["s3fs"])
     return fs
+
+
+def define_s3_client(
+    endpoint=None,
+    profile_name=None,
+    requester_pays: bool = False,
+    no_sign_request: bool = False,
+    **kwargs,
+):
+    """
+    Deprecated no-op kept for sertit 1.x compatibility: it only warns, it does nothing.
+
+    Since sertit 2.0 nothing is configured globally anymore: cloud paths carry
+    their own storage options (see :func:`s3_storage_options`), or run inside
+    :func:`s3_env` / :func:`temp_s3` scopes, which export the resolved
+    configuration as :code:`AWS_*` environment variables.
+
+    Args:
+        endpoint (str): The S3 endpoint (s3.yourdomain.com), ignored
+        profile_name (str): The name of the AWS profile, ignored
+        requester_pays (bool): True if the endpoint uses "requester pays", ignored
+        no_sign_request (bool): True if the endpoint is in open access, ignored
+        **kwargs: Other arguments, ignored
+
+    Returns:
+        None
+    """
+    deprecation_warning(
+        "define_s3_client is deprecated and does nothing since sertit 2.0: cloud paths"
+        " are not configured globally anymore. Use s3_env or temp_s3 scopes, or attach"
+        " s3_storage_options() to the cloud paths."
+    )
+    return None
 
 
 def download(src: AnyPathStrType, dst: AnyPathStrType) -> Path:

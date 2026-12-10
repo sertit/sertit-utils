@@ -18,12 +18,83 @@
 **Source Code**: https://github.com/sertit/sertit-utils
 """
 
-try:
-    from upath import UPath as AnyPath
+from __future__ import annotations
 
-    AnyPath = AnyPath
+import os
+import warnings
+from typing import Any
+
+from upath import UPath
+
+try:
+    import cloudpathlib  # sertit 1.x compatibility only, not a dependency
 except ImportError:
-    pass
+    cloudpathlib = None
+
+
+def AnyPath(*args: Any, **kwargs: Any) -> UPath:
+    """
+    Build a local or cloud path, converting sertit 1.x cloudpathlib paths.
+
+    cloudpathlib path objects are deprecated: they are converted to
+    :code:`UPath` with a deprecation warning, and this compatibility layer
+    will be removed in a future release. When cloudpathlib is installed,
+    invalid inputs raise its :code:`AnyPathTypeError` (a :code:`TypeError`
+    subclass, as in sertit 1.x), otherwise the :code:`TypeError` of
+    :code:`UPath`.
+
+    Bare :code:`s3://` paths built while :code:`AWS_S3_ENDPOINT` is set without
+    :code:`AWS_ENDPOINT_URL` warn: botocore does not read the legacy name.
+
+    Args:
+        *args: Path components, as str, :code:`pathlib.Path` or :code:`UPath`
+        **kwargs: Storage options forwarded to :code:`UPath`, e.g. from
+            :func:`sertit.s3.s3_storage_options`
+
+    Returns:
+        UPath: The local or cloud path
+
+    Example:
+        >>> p = AnyPath("/tmp") / "file.txt"  # doctest: +SKIP
+    """
+    if (
+        args
+        and str(args[0]).startswith("s3://")
+        and "endpoint_url" not in kwargs
+        and os.environ.get("AWS_S3_ENDPOINT")
+        and not os.environ.get("AWS_ENDPOINT_URL")
+    ):
+        # botocore's chain (bare s3 paths) knows AWS_ENDPOINT_URL, not the legacy name
+        warnings.warn(
+            "AWS_S3_ENDPOINT is not read by bare cloud paths: set AWS_ENDPOINT_URL "
+            "to the same value or attach s3_storage_options() to the path.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    if (
+        cloudpathlib is not None
+        and args
+        and isinstance(args[0], cloudpathlib.CloudPath)
+    ):
+        from sertit.logs import deprecation_warning
+
+        deprecation_warning(
+            "Passing cloudpathlib paths is deprecated since sertit 2.0 and will not be"
+            f" supported anymore: {args[0]} converted to UPath. Storage options are not"
+            " carried over: attach s3_storage_options() to the result or run inside"
+            " s3_env/temp_s3 scopes. Use str, pathlib or UPath objects instead."
+        )
+        return UPath(str(args[0]), *args[1:], **kwargs)
+    try:
+        return UPath(*args, **kwargs)
+    except TypeError as e:
+        if cloudpathlib is None:
+            raise
+        from cloudpathlib.exceptions import AnyPathTypeError
+
+        raise AnyPathTypeError(str(e)) from e
+
 
 BACKEND = "GeoUtils"
 

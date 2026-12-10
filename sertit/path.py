@@ -29,6 +29,11 @@ from packaging.version import Version
 from sertit import AnyPath, archives, misc
 from sertit.logs import SU_NAME, deprecation_warning
 
+try:
+    from cloudpathlib import CloudPath as CloudPathLib  # sertit 1.x compatibility
+except ImportError:
+    CloudPathLib = None
+
 if TYPE_CHECKING:
     from sertit.types import AnyPathStrType, AnyPathType
 
@@ -360,7 +365,7 @@ def find_files(
         ...     (root_path / "dir1").mkdir()
         ...     _ = (root_path / "dir1" / "huhu.txt").write_text("x")
         ...     res = find_files("huhu.txt", root_path, max_nof_files=1, get_as_str=True)
-        ...     (isinstance(res, AnyPath), res.name)
+        ...     (not isinstance(res, list), res.name)
         (True, 'huhu.txt')
     """
     paths: list[AnyPathType] = []
@@ -562,7 +567,8 @@ def warn_cloud_path_as_str(path_: Any) -> None:
 
 def is_path(path: Any) -> bool:
     """
-    Determine whether the given object is a valid path (a string, a :code:`pathlib.Path` or a :code:`UPath`).
+    Determine whether the given object is a valid path (a string, a :code:`pathlib.Path`,
+    a :code:`UPath` or, deprecated, a :code:`cloudpathlib` path).
 
     Args:
         path (Any): Object to check
@@ -580,7 +586,15 @@ def is_path(path: Any) -> bool:
 
     from upath.implementations.cloud import CloudPath
 
-    return isinstance(path, (str, Path, CloudPath))
+    if isinstance(path, (str, Path, CloudPath)):
+        return True
+    if CloudPathLib is not None and isinstance(path, CloudPathLib):
+        deprecation_warning(
+            "Passing cloudpathlib paths is deprecated since sertit 2.0:"
+            " use str, pathlib or UPath objects instead."
+        )
+        return True
+    return False
 
 
 # -----------------------------------------------------------------------------

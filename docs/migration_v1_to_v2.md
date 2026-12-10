@@ -47,6 +47,14 @@ Three things changed at once:
   carry their own storage options
 - `s3.S3Client` (the re-exported cloudpathlib client) is gone
 
+For migration, cloudpathlib path objects are still accepted during 2.x: `AnyPath`
+converts them to `UPath` with a deprecation warning, `path.is_path` and
+`path.is_cloud_path` recognize them, and invalid inputs raise cloudpathlib's
+`AnyPathTypeError` when cloudpathlib is installed. The conversion does not carry
+storage options over: attach `s3_storage_options()` to the result or use the
+scoped contexts above. The layer will be removed in a future release: pass `str`,
+`pathlib` or `UPath` objects instead.
+
 ### cloudpathlib's path API is gone
 
 `UPath` is pathlib-compatible: `.name`, `.drive`, `.parent`, `.joinpath`,
@@ -164,11 +172,12 @@ exit.
 ### Inside the s3 module
 
 - `s3.define_s3_client(endpoint, profile_name, requester_pays, no_sign_request)`
-  is kept, but it now builds and returns an `s3fs` filesystem instead of
-  configuring cloudpathlib's default client (in 1.x), and `s3.temp_s3` yields
-  that filesystem instead of the client. Note this does **not** make bare cloud
-  paths work: they still carry no storage options and would fail against the
-  default AWS endpoint — attach `s3_storage_options()` to them or use them
+  and `unistra.define_s3_client()` are kept as deprecated no-ops emitting a
+  warning: nothing is configured globally anymore. The filesystem they used to
+  build is public as `s3.define_s3_filesystem(...)`; `s3.temp_s3` still yields
+  an `s3fs` filesystem. Note the deprecated functions do **not** make bare
+  cloud paths work: they still carry no storage options and would fail against
+  the default AWS endpoint — attach `s3_storage_options()` to them or use them
   inside the scoped contexts above
 - `s3.s3_args()` / `s3.in_house_s3_configs()`: the in-house configs dict key
   `"cloudpathlib"` becomes `"s3fs"`, with s3fs's own argument names — notably
@@ -304,8 +313,8 @@ path.get_archived_rio_path -> archives.get_archived_rio_path
 | `cloudpathlib[s3]` in base deps    | `universal_pathlib` + `s3fs` in base deps    |
 | `geopandas` in base deps           | in `sertit[geo]`                             |
 | `sertit[rasters]`, `[rasters_rio]` | `sertit[geo]`                                |
-| `AnyPath` → cloudpathlib path      | `AnyPath` → `UPath`                          |
-| `s3.S3Client`                      | dropped: `s3_storage_options()` / `define_s3_client()` |
+| `AnyPath` → cloudpathlib path      | `AnyPath` → `UPath`; cloudpathlib inputs still converted (deprecation warning) |
+| `s3.S3Client`                      | dropped: `s3_storage_options()`; `define_s3_client()` is a deprecated no-op |
 | `p.download_to(dst)`               | `s3.download(p, dst)`                          |
 | cloudpathlib path members (`.client`, `.bucket`, `.key`, `generate_presigned_url()`) | dropped on `UPath` |
 | configs key `"cloudpathlib"`, `profile_name` | key `"s3fs"`, `profile`           |
