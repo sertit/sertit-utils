@@ -821,6 +821,7 @@ def reduce_verbosity(other_loggers: list[str] | None = None) -> None:
         "distributed.batched",
         "s3fs",
         "fsspec",
+        "bokeh",
     ]
     if other_loggers:
         loggers += other_loggers
