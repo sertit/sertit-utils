@@ -16,6 +16,11 @@
 """
 Raster tools
 
+.. deprecated:: 2.0
+
+    Use the :py:mod:`sertit.rasters` module instead: this module is deprecated
+    and will be removed in a future release.
+
 You can use this only if you have installed sertit[full] or sertit[geo]
 """
 
@@ -53,18 +58,14 @@ except ModuleNotFoundError as ex:  # pragma: no cover
     ) from ex
 
 from sertit import (
-    AnyPath,
     geometry,
     misc,
-    os_utils,
     path,
     perf,
-    s3,
-    strings,
+    rasters,
     vectors,
-    xml,
 )
-from sertit.logs import SU_NAME
+from sertit.logs import SU_NAME, deprecation_warning
 from sertit.types import (
     AnyNumpyArray,
     AnyPathStrType,
@@ -74,27 +75,31 @@ from sertit.types import (
     AnyVectorType,
 )
 
+deprecation_warning(
+    "'rasters_rio' is deprecated since sertit 2.0 and will be removed in a future"
+    " release. Please switch to the 'rasters' module."
+)
+
 np.seterr(divide="ignore", invalid="ignore")
 
-_cpu_count = os.cpu_count()
-MAX_CORES = _cpu_count - 2 if _cpu_count is not None else 0
+MAX_CORES = perf.MAX_CORES
 PATH_ARR_DS = AnyRasterType
 LOGGER = logging.getLogger(SU_NAME)
 
-DEG_2_RAD = np.pi / 180
+DEG_2_RAD = rasters.DEG_2_RAD
 
 
 # NODATAs
-UINT8_NODATA = 255
+UINT8_NODATA = rasters.UINT8_NODATA
 """ :code:`uint8` nodata """
 
-INT8_NODATA = -128
+INT8_NODATA = rasters.INT8_NODATA
 """ :code:`int8` nodata """
 
-UINT16_NODATA = 65535
+UINT16_NODATA = rasters.UINT16_NODATA
 """ :code:`uint16` nodata """
 
-FLOAT_NODATA = -9999
+FLOAT_NODATA = rasters.FLOAT_NODATA
 """ :code:`float` nodata """
 
 
@@ -121,21 +126,7 @@ def get_nodata_value_from_dtype(dtype: str | np.dtype | type) -> float:
         >>> get_nodata_value_from_dtype("float")
         -9999
     """
-    dtype = np.dtype(dtype)
-
-    if dtype == np.uint8:
-        nodata = UINT8_NODATA
-    elif dtype == np.int8:
-        nodata = INT8_NODATA
-    elif dtype in [np.uint16, np.uint32, np.int32, np.int64, np.uint64]:
-        nodata = UINT16_NODATA
-    elif dtype in [np.int16, np.float32, np.float64]:
-        nodata = FLOAT_NODATA
-    else:
-        LOGGER.warning(f"Not recognized dtype: {dtype}. Setting -9999 by default.")
-        nodata = FLOAT_NODATA
-
-    return nodata
+    return rasters.get_nodata_value_from_dtype(dtype)
 
 
 def bigtiff_value(arr: Any) -> str:
@@ -158,15 +149,7 @@ def bigtiff_value(arr: Any) -> str:
         >>> bigtiff_value(_BigArray())
         'YES'
     """
-    try:
-        itemsize = arr.itemsize
-    except AttributeError:
-        itemsize = arr.data.itemsize
-
-    # Check size
-    bigtiff = "YES" if arr.size * itemsize / 1024 / 1024 / 1024 > 4 else "IF_NEEDED"
-
-    return bigtiff
+    return rasters.bigtiff_value(arr)
 
 
 def any_raster_to_rio_ds(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -1457,15 +1440,7 @@ def get_dim_img_path(
         ...     print(img_path.name)
         band_1.img
     """
-    dim_path = AnyPath(dim_path)
-    if dim_path.suffix == ".dim":
-        dim_path = dim_path.with_suffix(".data")
-
-    assert dim_path.suffix == ".data" and dim_path.is_dir()
-
-    return path.get_file_in_dir(
-        dim_path, img_name, extension="img", exact_name=True, get_list=get_list
-    )
+    return rasters.get_dim_img_path(dim_path, img_name, get_list)
 
 
 @any_raster_to_rio_ds
@@ -1579,109 +1554,7 @@ def merge_vrt(
         ...     # Requires 'gdalbuildvrt' in the PATH (or a QGIS installation)
         ...     merge_vrt(paths, str(AnyPath(tmp_dir) / "mosaic.vrt"))  # doctest: +SKIP
     """
-    # Copy crs_paths in order not to modify it in place (replacing str by Paths for example)
-    crs_paths_cp = paths.copy()
-
-    # Manage cloud paths (gdalbuildvrt needs url or true filepaths)
-    merged_path = AnyPath(merged_path)
-
-    # 'crs' is an internal option (used for the intermediate warping), not a CLI option
-    first_crs = kwargs.pop("crs", None)
-    for i, crs_path in enumerate(crs_paths_cp):
-        crs_path = AnyPath(crs_path)
-        # Download file if VRT is needed
-        if path.is_cloud_path(crs_path):
-            crs_path = s3.download(crs_path, merged_path.parent / crs_path.name)
-
-        with rasterio.open(str(crs_path)) as src:
-            if first_crs is None:
-                first_crs = src.crs
-            else:
-                # Reproject bands if needed
-                if first_crs != src.crs:
-                    crs_epsg = first_crs.to_epsg()
-                    with WarpedVRT(src, **{"crs": first_crs.to_epsg()}) as vrt:
-                        # At this point 'vrt' is a full dataset with dimensions,
-                        # CRS, and spatial extent matching 'vrt_options'.
-                        new_crs_name = path.get_filename(crs_path) + f"_{crs_epsg}.vrt"
-                        new_crs_path = os.path.join(
-                            str(merged_path.parent), new_crs_name
-                        )
-                        rio_shutil.copy(vrt, new_crs_path, driver="vrt")
-
-                        try:
-                            # Set to relative
-                            # This is clearly a hack, but GDAL doesn't handle any copy with relative path
-                            # See https://github.com/rasterio/rasterio/discussions/2720
-                            vrt_root = xml.read(new_crs_path)
-                            xml.update_attrib(
-                                vrt_root, "SourceDataset", "relativeToVRT", "1"
-                            )
-                            xml.update_txt(
-                                vrt_root,
-                                "SourceDataset",
-                                crs_path.relative_to(merged_path.parent),  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
-                            )
-                            xml.write(vrt_root, new_crs_path)
-                        except ValueError as ex:  # pragma: no cover
-                            LOGGER.warning(f"Your VRT will be absolute as {str(ex)}")
-
-                        # Add in place
-                        crs_path = new_crs_path
-
-        crs_paths_cp[i] = crs_path
-
-    # Create relative paths
-    vrt_root = os.path.dirname(str(merged_path))
-    try:
-        if abs_path:
-            paths = [strings.to_cmd_string(path.to_abspath(p)) for p in crs_paths_cp]
-            merged_path = strings.to_cmd_string(merged_path.resolve())
-        else:
-            paths = [
-                strings.to_cmd_string(path.real_rel_path(p, vrt_root))
-                for p in crs_paths_cp
-            ]
-            merged_path = strings.to_cmd_string(
-                path.real_rel_path(merged_path, vrt_root)
-            )
-
-    except ValueError:  # pragma: no cover
-        # ValueError when crs_merged_path and crs_paths are not on the same disk
-        paths = [strings.to_cmd_string(str(p)) for p in crs_paths_cp]
-        merged_path = strings.to_cmd_string(str(merged_path))
-
-    # Run cmd
-    gdal_build_vrt_exe = os_utils.gdalbuildvrt_exe()
-
-    # CLI options are the ones starting with a dash; the others are warned and dropped
-    for k in [k for k in kwargs if not k.startswith("-")]:
-        LOGGER.warning(f"'{k}' is not a gdalbuildvrt option and will be ignored.")
-        del kwargs[k]
-
-    arg_list = [val for item in kwargs.items() for val in item]
-    try:
-        vrt_cmd = [gdal_build_vrt_exe, merged_path, *paths, *arg_list]
-        misc.run_cli(vrt_cmd, cwd=vrt_root)
-
-    except RuntimeError:  # pragma: no cover
-        # Manage too long command line
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_file = os.path.join(tmp_dir, "list.txt")
-            with open(tmp_file, "w+") as f:
-                for p in paths:
-                    p = str(p).replace('"', "")
-                    f.write(f"{p}\n")
-
-            vrt_cmd = [
-                gdal_build_vrt_exe,
-                "-input_file_list",
-                tmp_file,
-                merged_path,
-                *arg_list,
-            ]
-
-            misc.run_cli(vrt_cmd, cwd=vrt_root)
+    return rasters.merge_vrt(paths, merged_path, abs_path, **kwargs)
 
 
 def merge_gtiff(
@@ -1814,17 +1687,7 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
         array([[1, 0, 0, 0, 0, 0, 0, 0],
                [0, 1, 0, 0, 0, 0, 0, 0]], dtype=uint8)
     """
-    xshape = list(array.shape)
-    array = array.reshape([-1, 1])
-    msk = 2 ** np.arange(nof_bits, dtype=array.dtype).reshape([1, nof_bits])
-    uint8_packed = (array & msk).astype(bool).astype(np.uint8)
-    try:
-        unpacked = uint8_packed.reshape(xshape + [nof_bits])
-    except IndexError:  # pragma: no cover
-        # Workaround for weird bug in reshape with dask
-        unpacked = uint8_packed.compute().reshape(xshape + [nof_bits])
-
-    return unpacked
+    return rasters.unpackbits(array, nof_bits)
 
 
 def read_bit_array(
@@ -1850,20 +1713,7 @@ def read_bit_array(
                [1, 0, 0],
                [1, 0, 0]], dtype=uint8)
     """
-    # Get the number of bits
-    nof_bits = 8 * bit_mask.dtype.itemsize
-
-    # Read cloud mask as bits
-    msk = unpackbits(bit_mask, nof_bits)
-
-    # Only keep the bit number bit_id and reshape the vector
-    bit_arr: np.ndarray | list[np.ndarray]
-    if isinstance(bit_id, list):
-        bit_arr = [msk[..., bid] for bid in bit_id]
-    else:
-        bit_arr = msk[..., bit_id]
-
-    return bit_arr
+    return rasters.read_bit_array(bit_mask, bit_id)
 
 
 @any_raster_to_rio_ds

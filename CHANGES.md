@@ -21,6 +21,9 @@
    - Rename `in_house_s3_configs` key `"cloudpathlib"` to `"s3fs"` and `profile_name` to `profile`
    - Keep cloudpathlib compatibility for 1.x migrations (deprecation warnings, `AnyPathTypeError` bridged)
    - `files.remove` recurses into cloud directories; `archives.add_to_zip` updates cloud zips in place
+- **BREAKING CHANGES**: Deprecated `rasters_rio` module, only xarray-based methods will be maintained from now on. ([#82](https://github.com/sertit/sertit-utils/issues/82))
+   - NODATA constants, `DEG_2_RAD` and shared functions (`bigtiff_value`, `get_nodata_value_from_dtype`, `get_dim_img_path`, `merge_vrt`, `unpackbits`) moved to `rasters`; `rasters_rio` keeps thin wrappers
+   - Rename `crs_paths`, `crs_merged_path` into `paths`, `merged_path` in `rasters.merge_vrt` (old names warned and bridged)
 - **BREAKING CHANGES**: Drop `rasters.reproject`'s `ortho_path` to better comply with dask workflows (writing parts should be kept outside of functions) ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))

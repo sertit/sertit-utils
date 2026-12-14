@@ -321,12 +321,14 @@ def reset_logging() -> None:
                 logger.removeHandler(handler)
 
 
-def deprecation_warning(msg: str) -> None:
+def deprecation_warning(msg: str, stacklevel: int = 3) -> None:
     """
     Create a deprecation warning.
 
     Args:
         msg (str): Deprecation warning
+        stacklevel (int): Warning stack level (default: 3, to skip this function and
+            its caller)
 
     Example:
         >>> import warnings
@@ -339,4 +341,6 @@ def deprecation_warning(msg: str) -> None:
     """
     from warnings import warn
 
-    warn(msg, category=DeprecationWarning, stacklevel=3)  # Don't show this function
+    warn(
+        msg, category=DeprecationWarning, stacklevel=stacklevel
+    )  # Don't show this function

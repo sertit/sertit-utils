@@ -23,7 +23,6 @@ import pprint
 import re
 import subprocess
 import sys
-import warnings
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from enum import Enum, unique
@@ -33,7 +32,7 @@ from typing import TYPE_CHECKING, Any
 from packaging.version import Version
 
 from sertit import AnyPath
-from sertit.logs import SU_NAME
+from sertit.logs import SU_NAME, deprecation_warning
 
 if TYPE_CHECKING:
     from sertit.types import AnyPathStrType
@@ -387,7 +386,8 @@ def deprecate(
                 text += f" Current version: {__version__}."
 
             if should_warn:
-                warnings.warn(text, category=DeprecationWarning, stacklevel=2)
+                # stacklevel 3: skip deprecation_warning and this wrapper, warn at the caller
+                deprecation_warning(text, stacklevel=3)
             else:
                 raise ValueError(text)
 
