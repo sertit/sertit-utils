@@ -1393,6 +1393,49 @@ def test_slope_pct(tmp_path, dem_path):
     ci.assert_raster_almost_equal(slope_p_path, slope_p_path_out, decimal=4)
 
 
+@dask_env()
+def test_slope_pct_synthetic(tmp_path):
+    """Test slope (pct) on a synthetic planar DEM: no external data needed"""
+    g = 0.1
+    size = 12
+
+    # Planar DEM with a known gradient: z = g * x, metric CRS, 1m pixels
+    dem_path = tmp_path / "planar_dem.tif"
+    dem = np.tile(np.arange(size, dtype="float32") * g, (size, 1))
+    with rasterio.open(
+        str(dem_path),
+        "w",
+        driver="GTiff",
+        dtype="float32",
+        width=size,
+        height=size,
+        count=1,
+        crs="EPSG:32631",
+        transform=rasterio.transform.from_origin(0, size, 1, 1),
+    ) as out:
+        out.write(dem, 1)
+
+    slp_p = rasters.slope(dem_path, in_pct=True)
+    slp_r = rasters.slope(dem_path, in_rad=True)
+    assert_chunked_computed(slp_p, "Slope pct (synthetic)")
+    assert_chunked_computed(slp_r, "Slope rad (synthetic)")
+
+    def interior_values(xda):
+        data = xda.data
+        data = data.compute() if hasattr(data, "compute") else np.asarray(data)
+        # Interior pixels only: xdem's neighborhood fit makes the 2-px DEM edges NaN
+        return data[0, 2:-2, 2:-2]
+
+    pct = interior_values(slp_p)
+    rad = interior_values(slp_r)
+
+    # Percent slope of a plane of gradient g is 100 * g (regression: it used to tan the DEM itself)
+    np.testing.assert_allclose(pct, 100 * g, rtol=1e-5)
+    # Pin from the other side: rad = atan(g) and pct = 100 * tan(rad)
+    np.testing.assert_allclose(rad, np.arctan(g), rtol=1e-5)
+    np.testing.assert_allclose(pct, 100 * np.tan(rad), rtol=1e-5)
+
+
 @s3_env
 @dask_env()
 def test_rasterize_binary(tmp_path, raster_path):

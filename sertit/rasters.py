@@ -849,7 +849,7 @@ def get_new_shape(
 
     def _get_new_dim(dim: int, res_old: float, res_new: float) -> int:
         """
-        Get the new dimension in pixels and the downsampling_factor used in GeoUtils.
+        Get the new dimension in pixels.
 
         GeoUtils takes the downsample factor as a scalar with the definition downsample = new / old resolution.
         i.e. downsample = 2 on a 10m raster means "give me the raster at a 20m resolution"
@@ -861,7 +861,7 @@ def get_new_shape(
             res_new (float): New resolution
 
         Returns:
-            (int, float): New dimension, downsampling factor (new / old)
+            int: New dimension
         """
         new_dim = int(np.round(dim * res_old / res_new))
         return new_dim
@@ -2412,9 +2412,9 @@ def slope(
     if in_pct:
         if not in_rad:
             slope *= DEG_2_RAD
-        slope = 100 * np.tan(xds)
+        slope = 100 * np.tan(slope)
 
-    slope = slope.rename(name)  # ty: ignore[missing-union-attribute]
+    slope = slope.rename(name)
     slope.attrs["long_name"] = "slope"
 
     return slope

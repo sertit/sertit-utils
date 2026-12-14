@@ -40,6 +40,7 @@
 - FIX: `reproject`: in-memory fallback raised a `TypeError` (comparison of the exception object with a string)
 - FIX: `logs.reset_logging` set the non-existent `manager.disabled` attribute instead of `manager.disable`
 - FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
+- FIX: `rasters.slope` with `in_pct=True` tanned the DEM elevation instead of the slope
 - DEPS: Move `s3fs` from `dask` extra to base dependencies
 - DOC: Various updates and corrections ([#30](https://github.com/sertit/sertit-utils/issues/30))
 - DOC: Fix broken docstring examples and add missing ones in `rasters`, `vectors` and `archives` ([#30](https://github.com/sertit/sertit-utils/issues/30))
