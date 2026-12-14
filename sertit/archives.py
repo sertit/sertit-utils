@@ -590,8 +590,8 @@ def get_archived_rio_path(
     """
     Get archived file path from inside the archive, to be read with rasterio:
 
-    - :code:`zip+file://{zip_path}!{file_name}`
-    - :code:`tar+file://{tar_path}!{file_name}`
+    - Local archive: :code:`/vsi{zip|tar}/{archive_path}/{file_name}` (GDAL :code:`/vsi` path)
+    - Cloud archive: :code:`{zip|tar}+file+{archive_path}!{file_name}`
 
 
     See `here <https://rasterio.readthedocs.io/en/latest/topics/datasets.html?highlight=zip#dataset-identifiers>`_
