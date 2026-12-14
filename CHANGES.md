@@ -42,6 +42,7 @@
 - FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
 - DEPS: Move `s3fs` from `dask` extra to base dependencies
 - DOC: Various updates and corrections ([#30](https://github.com/sertit/sertit-utils/issues/30))
+- DOC: Fix broken docstring examples and add missing ones in `rasters`, `vectors` and `archives` ([#30](https://github.com/sertit/sertit-utils/issues/30))
 - CI: Test dask laziness at function level rather than test level ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - CI: De-duplicate CI files between `rasters` and `rasters_rio`
 - CI: Allow the use of s3 storage as long as `CI_SERTIT_S3` is set to 1

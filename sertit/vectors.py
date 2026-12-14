@@ -367,6 +367,10 @@ def write(gdf: gpd.GeoDataFrame, path: AnyPathStrType, **kwargs) -> None:
             Options the driver doesn't support are warned and dropped.
 
     Example:
+        >>> import tempfile
+        >>> from shapely import Polygon
+        >>> from sertit import AnyPath
+        >>> from sertit.vectors import WGS84, get_geodf, write
         >>> geodf = get_geodf(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]), crs=WGS84)
         >>> with tempfile.TemporaryDirectory() as tmp:
         ...     out = AnyPath(tmp) / "my_vector.geojson"
@@ -477,28 +481,34 @@ def read(
         gpd.GeoDataFrame: Read vector as a GeoDataFrame
 
     Examples:
+        >>> import tempfile
+        >>> import zipfile
+        >>> from shapely import Polygon
+        >>> from sertit import AnyPath
+        >>> from sertit.vectors import WGS84, get_geodf, read
+        >>>
         >>> # Usual: pass a GeoDataFrame directly
         >>> geodf = get_geodf(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]), crs=WGS84)
         >>> vec = read(geodf, crs=WGS84)
         >>> (len(vec), vec.crs.to_epsg())
         (1, 4326)
         >>>
-        >>> # From a file (needs geoutils>=1.0, see the module docstring)
-        >>> with tempfile.TemporaryDirectory() as tmp:  # doctest: +SKIP
+        >>> # From a file
+        >>> with tempfile.TemporaryDirectory() as tmp:
         ...     vec_path = AnyPath(tmp) / "vector.geojson"
         ...     geodf.to_file(vec_path, driver="GeoJSON")
         ...     vec = read(vec_path, crs=WGS84)
         ...     vec.attrs["name"]
         'vector'
         >>>
-        >>> # Archive
-        >>> with tempfile.TemporaryDirectory() as tmp:  # doctest: +SKIP
+        >>> # From an archive (the name is the archive stem)
+        >>> with tempfile.TemporaryDirectory() as tmp:
         ...     arch_path = AnyPath(tmp) / "zip.zip"
-        ...     with zipfile.ZipFile(arch_path, "w") as z:
+        ...     with zipfile.ZipFile(str(arch_path), "w") as z:
         ...         _ = z.writestr("vec/vector.geojson", geodf.to_json())
         ...     vec = read(arch_path, archive_regex=r".*vector.geojson")
         ...     vec.attrs["name"]
-        'vector'
+        'zip'
     """
     if vector is None:
         if "vector_path" in kwargs:
