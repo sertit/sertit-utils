@@ -166,10 +166,10 @@ def get_geodf(
     crs: CRS | str | int,
 ) -> gpd.GeoDataFrame:
     """
-    Get a GeoDataFrame from a geometry and a crs
+    Get a :class:`geopandas:geopandas.GeoDataFrame` from a geometry and a crs
 
     Args:
-        geom (BaseGeometry | list | gpd.GeoSeries): List of Polygons, or Polygon or bounds
+        geom (BaseGeometry | list | gpd.GeoSeries): List of Polygons, or :class:`shapely:shapely.Polygon` or bounds
         crs (str): CRS of the polygon
 
     Returns:
@@ -237,12 +237,12 @@ def get_aoi_wkt(aoi_path: AnyPathStrType, as_str: bool = True) -> tuple[str | Po
     - it should be specified in lat/lon (WGS84) if a WKT file is provided
 
     Args:
-        aoi_path (AnyPathStrType): Absolute or relative path to an AOI.
+        aoi_path (:any:`AnyPathStrType`): Absolute or relative path to an AOI.
             Its format should be WKT or any format read by Fiona, like shapefiles.
         as_str (bool): If True, return WKT as a str, otherwise as a shapely geometry
 
     Returns:
-        str | Polygon: AOI formatted as a WKT stored in lat/lon
+        str | :class:`shapely:shapely.Polygon`: AOI formatted as a WKT stored in lat/lon
 
     Example:
         >>> with tempfile.TemporaryDirectory() as tmp:
@@ -302,7 +302,7 @@ def shapes_to_gdf(
         crs (str): Wanted CRS of the vector. If None, use the source CRS.
 
     Returns:
-        gpd.GeoDataFrame: Shapes as a GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: Shapes as a GeoDataFrame
 
     Example:
         >>> shapes = [
@@ -324,7 +324,7 @@ def shapes_to_gdf(
             val (Any): Pandas value that has a "coordinates" field
 
         Returns:
-            Polygon: Pandas value as a Polygon
+            :class:`shapely:shapely.Polygon`: Pandas value as a Polygon
         """
         # Donut cases
         if len(val["coordinates"]) > 1:
@@ -360,8 +360,8 @@ def write(gdf: gpd.GeoDataFrame, path: AnyPathStrType, **kwargs) -> None:
     Write vector to disk, managing the common drivers automatically.
 
     Args:
-        gdf (gpd.GeoDataFrame): GeoDataFrame to write on disk
-        path (AnyPathStrType): Where to write on disk
+        gdf (gpd.GeoDataFrame): :class:`geopandas:geopandas.GeoDataFrame` to write on disk
+        path (:any:`AnyPathStrType`): Where to write on disk
         **kwargs: Other arguments passed to :code:`geopandas.GeoDataFrame.to_file`
             (i.e. :code:`encoding`).
             Options the driver doesn't support are warned and dropped.
@@ -397,8 +397,8 @@ def copy(src_path: AnyPathStrType, dst_path: AnyPathStrType) -> AnyPathType:
     Copy a vector (handles the additional files that come with shapefiles)
 
     Args:
-        src_path (AnyPathStrType): Source Path
-        dst_path (AnyPathStrType): Destination Path (file or folder)
+        src_path (:any:`AnyPathStrType`): Source Path
+        dst_path (:any:`AnyPathStrType`): Destination Path (file or folder)
 
     Returns:
         AnyPathType: Path to copied vector
@@ -465,7 +465,7 @@ def read(
         vector (AnyVectorType | gpd.GeoSeries): Path to vector to read or vector itself. In case of archive, path to the archive.
         crs: Wanted CRS of the vector. If None, use the source CRS.
         archive_regex (str): [Archive only] Regex for the wanted vector inside the archive
-        window (Any): Anything that can be returned as a bbox (i.e. path, gpd.GeoDataFrame, Iterable, ...).
+        window (Any): Anything that can be returned as a bbox (i.e. path, :class:`geopandas:geopandas.GeoDataFrame`, Iterable, ...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             Mimics the :code:`window` argument of :py:func:`sertit.rasters.read`. If given, :code:`bbox` is ignored.
         **kwargs: Additional arguments passed to :code:`geoutils.open_vector`.
@@ -624,7 +624,7 @@ def _open_vector(gpd_vect_path: str, **kwargs) -> gpd.GeoDataFrame:
         **kwargs: Other arguments passed to :code:`geoutils.open_vector`
 
     Returns:
-        gpd.GeoDataFrame: The opened vector
+        :class:`geopandas:geopandas.GeoDataFrame`: The opened vector
     """
     return gu.open_vector(gpd_vect_path, load=True, **kwargs)
 
@@ -639,13 +639,13 @@ def _read_vector_core(
 
     Args:
         gpd_vect_path (str): Resolved vector path (readable by geopandas)
-        raw_path (AnyPathStrType): Path to vector to read. In case of archive, path to the archive.
+        raw_path (:any:`AnyPathStrType`): Path to vector to read. In case of archive, path to the archive.
         arch_path (str): If archived vector, path to the vector file inside the archive (from the root of the archive)
         crs: Wanted CRS of the vector. If None, use the source CRS.
         **kwargs: Other arguments passed to :code:`gu.open_vector`
 
     Returns:
-        gpd.GeoDataFrame: Read vector as a GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: Read vector as a GeoDataFrame
     """
     tmp_dir = None
 
@@ -718,13 +718,13 @@ def _read_kml(
 
     Args:
         gpd_vect_path (str): Resolved vector path (readable by geopandas)
-        raw_path (AnyPathStrType): Path to vector to read. In case of archive, path to the archive.
+        raw_path (:any:`AnyPathStrType`): Path to vector to read. In case of archive, path to the archive.
         arch_path: If archived vector, path to the vector file inside the archive (from the root of the archive)
         tmp_dir: Temporary directory
         **kwargs: Additional arguments used in gu.open_vector
 
     Returns:
-        gpd.GeoDataFrame: KML as a geopandas GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: KML as a geopandas GeoDataFrame
 
     """
     vect = gpd.GeoDataFrame()
@@ -825,8 +825,8 @@ def ogr2gpkg(
     Wrapper of ogr2ogr function, converting the input vector to GPKG.
 
     Args:
-        vector_path (AnyPathStrType): Path to vector to read. In case of archive, path to the archive.
-        out_dir (AnyPathStrType): Output directory
+        vector_path (:any:`AnyPathStrType`): Path to vector to read. In case of archive, path to the archive.
+        out_dir (:any:`AnyPathStrType`): Output directory
         arch_vect_path: If archived vector, path to the vector file inside the archive (from the root of the archive)
 
     Returns:
@@ -891,7 +891,7 @@ def utm_crs(gdf: gpd.GeoDataFrame) -> Generator[gpd.GeoDataFrame]:
     statistics or features (e.g. the centroid) that need a meter-based CRS.
 
     WARNING:
-        The modifications (other than the CRS) on the yielded GeoDataFrame will be kept!
+        The modifications (other than the CRS) on the yielded :class:`geopandas:geopandas.GeoDataFrame` will be kept!
 
     Args:
         gdf (gpd.GeoDataFrame): GeoDataFrame to convert

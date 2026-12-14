@@ -161,6 +161,8 @@ intersphinx_mapping = {
     "xarray": ("https://docs.xarray.dev/en/latest", None),
     "universal_pathlib": ("https://universal-pathlib.readthedocs.io/en/latest/", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
+    "dask": ("https://docs.dask.org/en/latest/", None),
+    "shapely": ("https://shapely.readthedocs.io/en/stable/", None),
 }
 
 add_function_parentheses = False

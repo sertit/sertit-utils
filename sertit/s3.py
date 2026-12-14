@@ -564,8 +564,8 @@ def download(src: AnyPathStrType, dst: AnyPathStrType) -> Path:
     :func:`s3_storage_options`), as nothing is injected globally.
 
     Args:
-        src (AnyPathStrType): Cloud path to download (file or directory)
-        dst (AnyPathStrType): Local destination (file or folder)
+        src (:any:`AnyPathStrType`): Cloud path to download (file or directory)
+        dst (:any:`AnyPathStrType`): Local destination (file or folder)
 
     Returns:
         Path: Local path of the downloaded file or folder

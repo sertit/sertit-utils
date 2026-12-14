@@ -69,7 +69,7 @@ def listdir_abspath(directory: AnyPathStrType) -> list[AnyPathType]:
     It is the same function as :code:`os.listdir` but returning absolute paths.
 
     Args:
-        directory (AnyPathStrType): Relative or absolute path to the directory to be scanned
+        directory (:any:`AnyPathStrType`): Relative or absolute path to the directory to be scanned
 
     Returns:
         list: Absolute paths of all files in the given directory
@@ -102,7 +102,7 @@ def to_abspath(
     To be used with argparse to retrieve the absolute path of a file.
 
     Args:
-        raw_path (AnyPathStrType): Path as a string (relative or absolute)
+        raw_path (:any:`AnyPathStrType`): Path as a string (relative or absolute)
         create (bool): Create the directory if it doesn't exist
         raise_file_not_found (bool): Raise a :code:`FileNotFoundError` if the path
             specifies a file (has an extension) that doesn't exist
@@ -143,8 +143,8 @@ def real_rel_path(raw_path: AnyPathStrType, start: AnyPathStrType) -> AnyPathTyp
     (and not just adding :code:`../..` between the start and the target)
 
     Args:
-        raw_path (AnyPathStrType): Path to make relative
-        start (AnyPathStrType): Start, the path being relative from this folder.
+        raw_path (:any:`AnyPathStrType`): Path to make relative
+        start (:any:`AnyPathStrType`): Start, the path being relative from this folder.
 
     Returns:
         AnyPathType: Relative path
@@ -174,12 +174,12 @@ def get_filename(
     """
     Get file name (without extension) from file path.
 
-    .. WARNING::
+    Warning:
         - Never returns SAFE or SEN.3 extensions as part of the filename
         - To correctly handle '.' based directory names (such as :code:`HLS.L30.T42RVR.2022240T055634.v2.0`), the folder must exist! Otherwise it'll remove the ending :code:`.0`...)
 
     Args:
-        file_path (AnyPathStrType): Absolute or relative file path (the file doesn't need to exist)
+        file_path (:any:`AnyPathStrType`): Absolute or relative file path (the file doesn't need to exist)
         other_exts (list | str): Other double extensions to discard
 
     Returns:
@@ -261,14 +261,14 @@ def get_ext(
     """
     Get file extension from file path.
 
-    .. WARNING::
+    Warning:
         - Extension is given WITHOUT THE FIRST POINT if :code:`start_with_point` is set to False
         - Handle chained extensions with :code:`gz` only.
         - Therefore zipped directory extensions such as :code:`SAFE` or :code:`SEN3` will be ignored (:code:`.SAFE.zip` will return :code:`.zip`). This is wanted.
         - Only accept :code:`SAFE`, :code:`SEN3`, :code:`data` in **existing** directory extensions if :code:`curate_dir_extensions` is True
 
     Args:
-        file_path (AnyPathStrType): Absolute or relative file path (the file doesn't need to exist)
+        file_path (:any:`AnyPathStrType`): Absolute or relative file path (the file doesn't need to exist)
         curate_dir_extensions (bool): If True, only accept :code:`SAFE`, :code:`SEN3`, :code:`data` in **existing** directory extensions
         start_with_point (bool): Extensions starts with a point to follow pathlib's logic. Set it to False to get back to older behaviour
 
@@ -493,7 +493,7 @@ def is_writable(dir_path: AnyPathStrType) -> bool:
     Determine whether the directory is writable or not.
 
     Args:
-        dir_path (AnyPathStrType): Directory path
+        dir_path (:any:`AnyPathStrType`): Directory path
 
     Returns:
         bool: True if the directory is writable
@@ -527,7 +527,7 @@ def is_cloud_path(path: AnyPathStrType) -> bool:
     Determine whether the path corresponds to a file stored on the cloud or not.
 
     Args:
-        path (AnyPathStrType): File path
+        path (:any:`AnyPathStrType`): File path
 
     Returns:
         bool: True if the file is stored on the cloud.

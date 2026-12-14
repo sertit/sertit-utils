@@ -164,8 +164,8 @@ def assert_raster_equal(path_1: AnyPathStrType, path_2: AnyPathStrType) -> None:
     Useful for pytests.
 
     Args:
-        path_1 (AnyPathStrType): Raster 1
-        path_2 (AnyPathStrType): Raster 2
+        path_1 (:any:`AnyPathStrType`): Raster 1
+        path_2 (:any:`AnyPathStrType`): Raster 2
 
     Example:
         >>> path = r"CI/DATA/rasters/raster.tif"
@@ -195,8 +195,8 @@ def assert_raster_almost_equal(
     Useful for pytests.
 
     Args:
-        path_1 (AnyPathStrType): Raster 1
-        path_2 (AnyPathStrType): Raster 2
+        path_1 (:any:`AnyPathStrType`): Raster 1
+        path_2 (:any:`AnyPathStrType`): Raster 2
         decimal (int): Number of decimal
 
     Example:
@@ -245,13 +245,13 @@ def assert_raster_almost_equal_magnitude(
 
     Accepts an offset of :code:`1E{decimal}` on the array divided by the order of magnitude of the array and a precision of 10^-{decimal} on the transform
 
-    i.e. `decimal=2, mean(array) = 15.2, true = 13.2687, false = 13.977, comparison: 1.32687, false <-> 1.3977 => false (2 != 9)`
+    i.e. ``decimal=2, mean(array) = 15.2, true = 13.2687, false = 13.977, comparison: 1.32687, false <-> 1.3977 => false (2 != 9)``
 
     Useful for pytests.
 
     Args:
-        path_1 (AnyPathStrType): Raster 1
-        path_2 (AnyPathStrType): Raster 2
+        path_1 (:any:`AnyPathStrType`): Raster 1
+        path_2 (:any:`AnyPathStrType`): Raster 2
         decimal (int): Number of decimal
 
     Example:
@@ -349,8 +349,8 @@ def assert_raster_max_mismatch(
     Useful for pytests.
 
     Args:
-        path_1 (AnyPathStrType): Raster 1
-        path_2 (AnyPathStrType): Raster 2
+        path_1 (:any:`AnyPathStrType`): Raster 1
+        path_2 (:any:`AnyPathStrType`): Raster 2
         max_mismatch_pct (float): Maximum percentage of mismatching elements
         decimal (int): Number of decimals to round the arrays to, to consider them equal.
             Set it to -1 (default) to disable rounding.
@@ -454,8 +454,8 @@ def _prepare_geoms(
     Prepare geometries before testing
 
     Args:
-        geom_1 (AnyVectorType): Geometry 1
-        geom_2 (AnyVectorType): Geometry 2
+        geom_1 (:any:`AnyVectorType`): Geometry 1
+        geom_2 (:any:`AnyVectorType`): Geometry 2
         ignore_z (bool): Ignore Z coordinate
         ignore_order (bool): Ignore the order of the features. True by default,
             meaning the geometries will be re-sorted and the index reset.
@@ -499,8 +499,8 @@ def assert_geom_equal(
     Useful for pytests.
 
     Args:
-        geom_1 (AnyVectorType): Geometry 1
-        geom_2 (AnyVectorType): Geometry 2
+        geom_1 (:any:`AnyVectorType`): Geometry 1
+        geom_2 (:any:`AnyVectorType`): Geometry 2
         ignore_z (bool): Ignore Z coordinate
         ignore_order (bool): Ignore the order of the features. True by default,
             meaning the geometries will be re-sorted and the index reset.
@@ -508,7 +508,7 @@ def assert_geom_equal(
     Warning:
         Only checks:
          - valid geometries
-         - length of GeoDataFrame
+         - length of :class:`geopandas:geopandas.GeoDataFrame`
          - CRS
 
     Example:
@@ -537,8 +537,8 @@ def assert_geom_almost_equal(
     Useful for pytests.
 
     Args:
-        geom_1 (AnyVectorType): Geometry 1
-        geom_2 (AnyVectorType): Geometry 2
+        geom_1 (:any:`AnyVectorType`): Geometry 1
+        geom_2 (:any:`AnyVectorType`): Geometry 2
         decimal (int): Number of decimals. Set it to :code:`auto` to manage the decimals
             automatically in projected or geographic CRS. 9 decimals for degrees, 3 for meters.
         ignore_z (bool): Ignore Z coordinate
@@ -548,7 +548,7 @@ def assert_geom_almost_equal(
     Warning:
         Only checks:
          - valid geometries
-         - length of GeoDataFrame
+         - length of :class:`geopandas:geopandas.GeoDataFrame`
          - CRS
 
     Example:
@@ -608,8 +608,8 @@ def assert_dim_file_equal(path_1: AnyPathStrType, path_2: AnyPathStrType) -> Non
     Useful for pytests.
 
     Args:
-        path_1 (AnyPathStrType): Raster 1
-        path_2 (AnyPathStrType): Raster 2
+        path_1 (:any:`AnyPathStrType`): Raster 1
+        path_2 (:any:`AnyPathStrType`): Raster 2
 
 
     Example:
@@ -686,11 +686,11 @@ def assert_xr_encoding_attrs(
     unchecked_attr: list[str] | str | None = None,
 ):
     """
-    Assert that the attributes and the encoding of xarray.DataArray/set are the same
+    Assert that the attributes and the encoding of :class:`xarray:xarray.DataArray`/set are the same
 
     Args:
-        xda_1 (AnyXrDataStructure): First xarray
-        xda_2 (AnyXrDataStructure): Second xarray
+        xda_1 (:any:`AnyXrDataStructure`): First xarray
+        xda_2 (:any:`AnyXrDataStructure`): Second xarray
         unchecked_attr (list | str): Don't check this list of attributes
     """
 
@@ -836,7 +836,7 @@ def assert_chunked(result: AnyXrDataStructure) -> None:
     Assert the result is still chunked.
 
     Args:
-        result (AnyXrDataStructure): Result to check
+        result (:any:`AnyXrDataStructure`): Result to check
     """
     assert dask.is_chunked(result), "Your data is not chunked!"
 
@@ -846,6 +846,6 @@ def assert_computed(result: AnyXrDataStructure) -> None:
     Assert the result has been computed (i.e. the xarray structure is not chunked)
 
     Args:
-        result (AnyXrDataStructure): Result to check
+        result (:any:`AnyXrDataStructure`): Result to check
     """
     assert dask.is_computed(result), "Your data is not computed!"

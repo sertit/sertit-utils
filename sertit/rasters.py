@@ -192,7 +192,7 @@ def bigtiff_value(arr: Any) -> str:
 
 def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
-    Allows a function to ingest AnyRasterType and convert it into a xr.DataArray:
+    Allows a function to ingest AnyRasterType and convert it into a :class:`xarray:xarray.DataArray`:
 
     - a path (:code:`Path`, :code:`UPath` or :code:`str`)
     - a :code:`xarray.Dataset` or a :code:`xarray.DataArray`
@@ -226,7 +226,7 @@ def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
         """
         Path or dataset wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path or its dataset
+            any_raster_type (:any:`AnyRasterType`): Raster path or its dataset
             *args: args
             **kwargs: kwargs
 
@@ -288,11 +288,11 @@ def rasterize(
     If set to :code:`None`, the raster is filled with :code:`default_value` (i.e. binary).
 
     Args:
-        xda (xr.DataArray): Path to the raster or a rasterio dataset or a xarray.DataArray, used as base for the vector's rasterization data (shape, etc.)
-        vector (AnyVectorType): Vector to be rasterized
+        xda (xr.DataArray): Path to the raster or a rasterio dataset or a :class:`xarray:xarray.DataArray`, used as base for the vector's rasterization data (shape, etc.)
+        vector (:any:`AnyVectorType`): Vector to be rasterized
         value_field (str): Field of the vector with the values to be burnt on the raster (should be scalars). If left to None, the raster will be binary.
         default_nodata (int): Default nodata of the raster (outside the vector in the raster extent)
-        default_value (int): Used as value for all geometries, if `value_field` not provided
+        default_value (int): Used as value for all geometries, if ``value_field`` not provided
         name (str): Name to give to the raster
     Returns:
         AnyXrDataStructure: Rasterized vector
@@ -367,17 +367,17 @@ def vectorize(
     """
     Vectorize a raster into class polygons.
 
-    When :code:`dissolve` is :code:`False`, it returns a GeoDataFrame with one geometry per
+    When :code:`dissolve` is :code:`False`, it returns a :class:`geopandas:geopandas.GeoDataFrame` with one geometry per
     cluster of identical pixel value, the value being stored as an attribute. When
     :code:`dissolve` is :code:`True`, all polygons are merged into a single one.
 
-    .. WARNING::
+    Warning:
         This function is not lazy yet: with chunked (dask) data the raster is computed before
         being vectorized. The number of polygons to build also drives the computing time,
         so be careful on large rasters.
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         values (int | list[Any] | tuple[int, int] | None): A number, a list or one-dimensional array of discrete values, a two-number tuple
             for an inclusive (minimum, maximum) range, or "None" (the default) for every valid value.
         keep_values (bool): If True, keep the given values; if False, discard them and keep the others.
@@ -435,15 +435,15 @@ def get_valid_vector(xda: xr.DataArray, default_nodata: int = 0) -> gpd.GeoDataF
     Pay attention that multiple polygons can be returned.
     If you want only the footprint of the raster, please use :py:func:`get_footprint`.
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet) (it depends on :func:`vectorize`).
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         default_nodata (int): Default nodata value used when the raster has no nodata
 
     Returns:
-        gpd.GeoDataFrame: Vector of the valid data
+        :class:`geopandas:geopandas.GeoDataFrame`: Vector of the valid data
 
     Example:
         >>> raster_path = "path/to/raster.tif"
@@ -478,7 +478,7 @@ def mask(
     result returned as a :code:`xarray`.
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
@@ -534,7 +534,7 @@ def paint(
     can be painted and the result returned as a :code:`xarray`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         value (int): Value to set on the shapes.
@@ -599,7 +599,7 @@ def crop(
     can be cropped and the result returned as a :code:`xarray`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
@@ -673,7 +673,7 @@ def __read__any_raster(
         """
         any_raster wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path, dataset, array + metadata or xarray
+            any_raster_type (:any:`AnyRasterType`): Raster path, dataset, array + metadata or xarray
             *args: args
             **kwargs: kwargs
 
@@ -925,13 +925,13 @@ def read(
     is set to the full URI.
 
     Args:
-        ds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        ds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in dataset resolution unit (X, Y)
         shape (tuple[int, int] | list[int] | None): Size of the array (height, width). Overrides resolution.
         window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoPandas, Iterable, rasterio.Window...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             For pixel, please provide a rasterio.Window directly.
-        resampling (Resampling): Resampling method
+        resampling (Resampling): :class:`rasterio:rasterio.enums.Resampling` method
         masked (bool): Get a masked array
         indexes (int | list[int] | None): Indexes of the band to load. Load the whole array if None. Starts at 1 like GDAL.
         as_type (str | np.dtype | None): Type in which to load the array
@@ -1104,21 +1104,21 @@ def write(
     Default parameters
 
     - Compress with the :code:`LZW` option by default. To disable it, add the :code:`compress=None` parameter.
-    - :code:`predictor` set to `3` for float data, to `2` for integer data by default. To disable it, add the :code:`predictor=None` parameter.
-    - :code:`tiled` set to `True` by default.
+    - :code:`predictor` set to ``3`` for float data, to ``2`` for integer data by default. To disable it, add the :code:`predictor=None` parameter.
+    - :code:`tiled` set to ``True`` by default.
     - :code:`driver` is :code:`GTiff` by default. BigTiff option is set according to the estimated output weight
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy by default. Use :code:`compute=False` with a delayed return.
 
     Args:
-        xds (AnyXrDataStructure): Path to the raster or a rasterio dataset or a xarray
-        output_path (AnyPathStrType): Path where to save it (directories should be existing)
+        xds (:any:`AnyXrDataStructure`): Path to the raster or a rasterio dataset or a xarray
+        output_path (:any:`AnyPathStrType`): Path where to save it (directories should be existing)
         tags (dict[str, Any]): Tags that will be written in your file
         write_cogs_with_dask (bool): If odc-geo and imagecodecs are installed, write your COGs with Dask.
             Otherwise, the array will be loaded into memory before writing it on disk (and can cause MemoryErrors). Only used with chunked data.
         compute (bool): If True (default) and data is a dask array, then compute and save the data immediately.
-            If False, return a dask Delayed object. Call ".compute()" on the Delayed object to compute the result later.
+            If False, return a dask :class:`dask:dask.delayed.Delayed` object. Call ".compute()" on the Delayed object to compute the result later.
             Call ``dask.compute(delayed1, delayed2)`` to save multiple delayed files at once. Only useful with chunked data.
         **kwargs: Overloading metadata, i.e. :code:`nodata=255` or :code:`dtype=np.uint8`.
             Other arguments are passed to :code:`to_file` (i.e. :code:`compress` or :code:`tiled`)
@@ -1355,8 +1355,8 @@ def collocate(
     forces the *other* raster to be exactly georeferenced onto the *reference* raster by reprojection.
 
     Args:
-        reference (AnyXrDataStructure): Reference xarray
-        other (AnyXrDataStructure): Other xarray
+        reference (:any:`AnyXrDataStructure`): Reference xarray
+        other (:any:`AnyXrDataStructure`): Other xarray
         resampling (:class:`rasterio:rasterio.enums.Resampling`): Resampling method
         **kwargs: Other arguments passed to :code:`reproject`
             Arguments it doesn't accept are warned and dropped
@@ -1444,15 +1444,15 @@ def sieve(
     """
     Sieve a classified raster, removing small objects smaller than the given threshold.
 
-    .. WARNING::
+    Warning:
         Non-integer rasters are cast to :code:`np.uint8` before sieving, so be sure that
         your data is classified.
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet)!
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         sieve_thresh (int): Sieving threshold in pixels
         connectivity (int): Connectivity, either 4 or 8
 
@@ -1488,7 +1488,7 @@ def get_dim_img_path(
     A :code:`BEAM-DIMAP` file cannot be opened by rasterio, although its :code:`.img` file can.
 
     Args:
-        dim_path (AnyPathStrType): DIM path (.dim or .data)
+        dim_path (:any:`AnyPathStrType`): DIM path (.dim or .data)
         img_name (str): .img file name (or regex), in case there are multiple .img files (i.e. for S3 data)
         get_list (bool): If True, return the list of all matching .img files
 
@@ -1521,10 +1521,10 @@ def get_extent(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     Get the extent of a raster as a :code:`geopandas.GeoDataFrame`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
 
     Returns:
-        gpd.GeoDataFrame: Extent as a :code:`geopandas.GeoDataFrame`
+        :class:`geopandas:geopandas.GeoDataFrame`: Extent as a :code:`geopandas.GeoDataFrame`
 
     Example:
         >>> raster_path = "path/to/raster.tif"
@@ -1548,13 +1548,13 @@ def get_footprint(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     Get the real footprint of the product, excluding the nodata pixels
     (i.e. the valid extent, *emprise utile* in French)
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet) (it depends on :func:`vectorize`).
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
     Returns:
-        gpd.GeoDataFrame: Footprint as a GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: Footprint as a GeoDataFrame
 
     Example:
         >>> raster_path = "path/to/raster.tif"
@@ -1592,7 +1592,7 @@ def merge_vrt(
     Args:
         paths (list[AnyPathStrType]): Paths of the rasters to be merged, with the same CRS.
             Deprecated alias: :code:`crs_paths`
-        merged_path (AnyPathStrType): Path to the merged raster. Deprecated alias: :code:`crs_merged_path`
+        merged_path (:any:`AnyPathStrType`): Path to the merged raster. Deprecated alias: :code:`crs_merged_path`
         abs_path (bool): If True, the VRT uses absolute paths; otherwise, relative paths (default)
         **kwargs: Other :code:`gdalbuildvrt` arguments (dashed CLI options, i.e. :code:`{"-srcnodata": "255"}`)
 
@@ -1744,7 +1744,7 @@ def merge_gtiff(
 
     Args:
         rasters_paths (list[AnyPathStrType]): Paths of the rasters to be merged
-        merged_path (AnyPathStrType): Path to the merged raster
+        merged_path (:any:`AnyPathStrType`): Path to the merged raster
         **kwargs: Other :code:`geoutils.merge_rasters` arguments
             (i.e. :code:`reference`, :code:`merge_algorithm`, :code:`resampling_method`, :code:`use_ref_bounds`).
             Arguments :code:`merge_rasters` doesn't accept are warned and dropped.
@@ -1795,7 +1795,7 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
         nof_bits (int): Number of bits to unpack
 
     Returns:
-        np.ndarray: Unpacked array
+        :class:`numpy:numpy.ndarray`: Unpacked array
 
     Example:
         >>> bit_array = np.random.randint(5, size=[3,3])
@@ -1927,7 +1927,7 @@ def set_metadata(
     Useful when performing operations on xarray that result in metadata loss such as sums.
 
     Args:
-        naked_xda (xr.DataArray): DataArray to complete
+        naked_xda (xr.DataArray): :class:`xarray:xarray.DataArray` to complete
         mtd_xda (xr.DataArray): DataArray with the correct metadata
         new_name (str): New name for naked DataArray
 
@@ -2006,7 +2006,7 @@ def set_nodata(xda: xr.DataArray, nodata_val: float) -> xr.DataArray:
     The encoded value is kept in the geoutils metadata.
 
     Args:
-        xda (xr.DataArray): DataArray
+        xda (xr.DataArray): :class:`xarray:xarray.DataArray`
         nodata_val (float): Nodata value
 
     Returns:
@@ -2056,7 +2056,7 @@ def where(
     If :code:`master_xda` is None, use it like :code:`xr.where`.
     Else, it outputs a :code:`xarray.DataArray` with the same dtype as :code:`master_xda`.
 
-    .. WARNING::
+    Warning:
         If you don't give a :code:`master_xda`,
         it is better to pass numpy arrays to :code:`if_false` and :code:`if_true` keywords
         as passing xarrays interferes with the output metadata (you may lose the CRS and so on).
@@ -2070,7 +2070,7 @@ def where(
         new_name (str): New name of the array
 
     Returns:
-        xr.DataArray: Where array with correct mtd and nodata pixels
+        :class:`xarray:xarray.DataArray`: Where array with correct mtd and nodata pixels
 
     Example:
         >>> A = xr.DataArray(dims=("x", "y"), data=[[1, 0, 5], [np.nan, 0, 0]])
@@ -2115,7 +2115,7 @@ def hillshade(
     Aims to replace the `gdaldem CLI <https://gdal.org/programs/gdaldem.html>`_
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         azimuth (float): Azimuth of the light, in degrees. 0 if it comes from the top of the raster, 90 from the east, ...
         altitude (float): Altitude angle of the light, in degrees (90 is directly overhead).
             The deprecated :code:`zenith` keyword can still be used, in which case :code:`altitude = 90 - zenith`.
@@ -2159,7 +2159,7 @@ def slope(
     Aims to replace the `gdaldem CLI <https://gdal.org/programs/gdaldem.html>`_
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         in_pct (bool): Outputs slope in percents
         in_rad (bool): Outputs slope in radians. Not taken into account if :code:`in_pct == True`
         **kwargs: Other :code:`xdem.dem.slope` arguments
@@ -2197,7 +2197,7 @@ def aspect(xds: xr.DataArray, **kwargs) -> AnyXrDataStructure:
     Compute the aspect of a DEM.
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         **kwargs: Other :code:`xdem.dem.aspect` arguments
             Arguments it doesn't accept are warned and dropped
 
@@ -2307,7 +2307,7 @@ def classify(
         new_name (str): New name to be set
 
     Returns:
-        xr.DataArray: Classified raster
+        :class:`xarray:xarray.DataArray`: Classified raster
 
     Examples:
         >>> dnbr = rasters.read(r"dNBR.tif")
@@ -2378,7 +2378,7 @@ def reproject(
     Wraps geoutils' :code:`reproject` (:code:`xr.rst.reproject`) so that any
     :code:`AnyRasterType` can be reprojected and the result returned as a :code:`xarray`.
 
-    .. WARNING::
+    Warning:
         RPC management is much more complex and necessitates more arguments.
 
         Cloud-stored DEM cannot be used as is. They will be cached and then used.
@@ -2395,18 +2395,18 @@ def reproject(
         more insights.
 
     Args:
-        src_xda (AnyRasterType): Raster to be reprojected
+        src_xda (:any:`AnyRasterType`): Raster to be reprojected
         pixel_size (float): Destination pixel size (in the destination CRS units). If not provided, the pixel size will be deduced from other parameters.
         shape (tuple[int, int]): Destination shape (height, width). If not provided, the shape will be deduced from other parameters. Supersedes :code:`pixel_size`.
-        resampling (Resampling): Resampling method. Defaults to :code:`Resampling.bilinear`.
+        resampling (Resampling): :class:`rasterio:rasterio.enums.Resampling` method. Defaults to :code:`Resampling.bilinear`.
         dst_crs (CRS): Destination CRS. If not provided, the source CRS will be used.
         nodata (float): Nodata value for the destination raster. If not provided, the nodata value will be retrieved from the source raster.
         num_threads (int): Number of threads to use for parallel processing. If not provided, set to the number of CPU cores minus 2.
-        name (str): Name of the output DataArray.
-        dem_path (AnyPathStrType): Path to the DEM, only used if the raster carries RPCs.
+        name (str): Name of the output :class:`xarray:xarray.DataArray`.
+        dem_path (:any:`AnyPathStrType`): Path to the DEM, only used if the raster carries RPCs.
         extent (gpd.GeoDataFrame): Extent used to subset the DEM, only used if the raster carries RPCs.
         vcrs (str | int): Vertical CRS of the DEM, only used if the raster carries RPCs. Can be automatically deduced in some cases (COPDEM, etc.). Better to set it to be sure.
-        caching_folder (AnyPathStrType): Folder where to cache temporary files. If not provided, a temporary folder will be created and deleted at the end of the process. Only used if the raster carries RPCs.
+        caching_folder (:any:`AnyPathStrType`): Folder where to cache temporary files. If not provided, a temporary folder will be created and deleted at the end of the process. Only used if the raster carries RPCs.
         **kwargs: Other arguments passed to the DEM preprocessing (only used when the raster carries RPCs).
 
     Returns:
@@ -2542,9 +2542,9 @@ def __preprocess_dem(
     A DEM relative to a geoid/areoid must be converted so that its heights are relative to an ellipsoid. This must be done for any Copernicus and SRTM DEMs.
 
     Args:
-        dem_path (AnyPathType): DEM path
+        dem_path (:any:`AnyPathType`): DEM path
         src_extent (gpd.GeoDataFrame): Source extent
-        caching_folder (AnyPathType): Folder where to cache the DEM
+        caching_folder (:any:`AnyPathType`): Folder where to cache the DEM
         vcrs (str | int): Vertical CRS to use. "Ellipsoid", "EGM08", "EGM96" or EPSG code
 
     Returns:
@@ -2629,7 +2629,7 @@ def __rpc_gdal_options(dem_path: AnyPathStrType):
     Add RPC-specific options to the GDAL kwargs (to be passed to rioxarray or rasterio)
 
     Args:
-        dem_path (AnyPathStrType): DEM path
+        dem_path (:any:`AnyPathStrType`): DEM path
 
     Returns:
         dict: Updated options

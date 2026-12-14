@@ -170,7 +170,7 @@ def read_archived_file(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): Regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
@@ -231,7 +231,7 @@ def read_archived_xml(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): XML regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
@@ -262,7 +262,7 @@ def read_archived_html(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): HTML regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
@@ -289,8 +289,8 @@ def archive(
     Archives a folder recursively.
 
     Args:
-        folder_path (AnyPathStrType): Folder to archive
-        archive_path (AnyPathStrType): Archive path, with or without extension
+        folder_path (:any:`AnyPathStrType`): Folder to archive
+        archive_path (:any:`AnyPathStrType`): Archive path, with or without extension
         fmt (Literal["zip", "tar", "gztar", "bztar", "xztar"]): Format of the archive, used by :code:`shutil.make_archive`. Choose between [zip, tar, gztar, bztar, xztar]
 
     Returns:
@@ -328,7 +328,7 @@ def add_to_zip(
     Add folders to an already existing zip file (recursively).
 
     Args:
-        zip_path (AnyPathStrType): Already existing zip file
+        zip_path (:any:`AnyPathStrType`): Already existing zip file
         dirs_to_add (list | AnyPathStrType): Directories to add
 
     Returns:
@@ -420,7 +420,7 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
     Only works with .zip and .tar files.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
 
     Returns:
         list[str]: All files contained in the given archive
@@ -466,13 +466,13 @@ def get_archived_path(
     Get archived files path from inside the archive.
     Only works with .zip and .tar files.
 
-    .. WARNING::
+    Warning:
         If :code:`as_list` is :code:`False`, it will only return the first file matched !
 
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): File regex (used by re) as it can be found in the getmembers() list
         as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
         case_sensitive (bool): If true, the regex is case-sensitive.
@@ -526,16 +526,16 @@ def get_archived_rio_path(
     See `here <https://rasterio.readthedocs.io/en/latest/topics/datasets.html?highlight=zip#dataset-identifiers>`_
     for more information.
 
-    .. WARNING::
+    Warning:
         It wont be readable by pandas, geopandas or xmltree !
 
-    .. WARNING::
+    Warning:
         If :code:`as_list` is :code:`False`, it will only return the first file matched !
 
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): File regex (used by re) as it can be found in the getmembers() list
         as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
