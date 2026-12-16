@@ -212,7 +212,14 @@ def get_filename(
         HLS.L30.T42RVR.2022240T055634.v2.0
         HLS.L30.T42RVR.2022240T055634.v9
     """
-    file_path = AnyPath(file_path)
+    try:
+        file_path = AnyPath(file_path)
+    except ValueError as ex:
+        if isinstance(file_path, str):
+            # Handle GDAL openers such as zip+file+s3
+            file_path = AnyPath(file_path.split("+")[-1])
+        else:
+            raise ex
 
     # We need to avoid splitext because of nested extensions such as .tar.gz
     multi_exts = [".tar.gz", ".SAFE.zip", ".SEN3.zip"]

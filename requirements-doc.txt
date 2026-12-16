@@ -10,6 +10,16 @@ linkify-it-py
 jupyter
 matplotlib
 
+# sertit.rasters and sertit.vectors import geoutils at module level, and the
+# base install (-e .) does not pull it in. The latest release lacks the
+# open_raster that sertit's reads rely on, so track git main until a release
+# includes it, then pin the release here.
+geoutils @ git+https://github.com/GlacioHack/geoutils@main
+
+# The bare xdem in requirements.txt resolves to a PyPI release that pins
+# geoutils==0.2.5, conflicting with the line above; git xdem only requires
+# geoutils>=0.2.5. Same rule: drop back to a release once one is compatible.
+xdem @ git+https://github.com/GlacioHack/xdem@main
 
 -r requirements.txt
 -e .

@@ -75,6 +75,7 @@ def in_house_s3_configs():
     args_rasterio_l = [
         {"kwargs": "profile_name"},
         {"name": "AWS_S3_ENDPOINT", "kwargs": "endpoint", "env": "AWS_S3_ENDPOINT"},
+        {"name": "AWS_ENDPOINT_URL", "kwargs": "endpoint", "env": "AWS_ENDPOINT_URL"},
         {"name": "CPL_AWS_CREDENTIALS_FILE", "env": "AWS_SHARED_CREDENTIALS_FILE"},
         {"name": "AWS_CONFIG_FILE", "env": "AWS_CONFIG_FILE"},
         {
@@ -92,6 +93,7 @@ def in_house_s3_configs():
     args_pyogrio_l = [
         {"name": "AWS_PROFILE", "kwargs": "profile_name", "env": "AWS_PROFILE"},
         {"name": "AWS_S3_ENDPOINT", "kwargs": "endpoint", "env": "AWS_S3_ENDPOINT"},
+        {"name": "AWS_ENDPOINT_URL", "kwargs": "endpoint", "env": "AWS_ENDPOINT_URL"},
         {"name": "CPL_AWS_CREDENTIALS_FILE", "env": "AWS_SHARED_CREDENTIALS_FILE"},
         {"name": "AWS_CONFIG_FILE", "env": "AWS_CONFIG_FILE"},
         {"name": "AWS_NO_SIGN_REQUEST", "kwargs": "no_sign_request"},
@@ -122,6 +124,12 @@ def _s3fs_configs() -> list[dict[str, Any]]:
             "kwargs": "endpoint",
             "env": "AWS_S3_ENDPOINT",
             "prefix": "https://",
+        },
+        {
+            "name": "endpoint_url",
+            "kwargs": "endpoint",
+            "env": "AWS_ENDPOINT_URL",
+            "prefix": "",
         },
         {"name": "key", "kwargs": "aws_access_key_id", "env": "AWS_ACCESS_KEY_ID"},
         {

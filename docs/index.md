@@ -15,9 +15,13 @@
 maxdepth: 2
 caption: Contents:
 ---
-notebooks/01_getting_started.ipynb
-notebooks/02_migration_from_1x.ipynb
+notebooks/getting_started.ipynb
+notebooks/cloud_rasters_upath_dask.ipynb
+notebooks/reading_archives.ipynb
+notebooks/paths_and_files.ipynb
+notebooks/vectors_and_geometry.ipynb
 migration_v1_to_v2
+notebooks/migration_from_1x.ipynb
 ```
 
 ```{eval-rst}

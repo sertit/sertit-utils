@@ -332,5 +332,9 @@ path.get_archived_rio_path -> archives.get_archived_rio_path
 
 - [CHANGES.md](https://github.com/sertit/sertit-utils/blob/main/CHANGES.md):
   the complete 2.0.0 change list
-- `notebooks/01_getting_started.ipynb`: runnable cloud-path examples
-- `notebooks/02_migration_from_1x.ipynb`: the two pivots in short
+- `notebooks/getting_started.ipynb`: runnable cloud-path examples
+- `notebooks/migration_from_1x.ipynb`: the two pivots in short
+- `notebooks/cloud_rasters_upath_dask.ipynb`: lazy dask workflows, UPath paths, mosaicking and reprojecting
+- `notebooks/reading_archives.ipynb`: reading rasters and vectors inside zip archives
+- `notebooks/paths_and_files.ipynb`: path helpers, JSON/YAML round-trips and archive creation
+- `notebooks/vectors_and_geometry.ipynb`: writing vectors and cleaning up geometries
