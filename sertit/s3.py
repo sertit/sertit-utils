@@ -75,6 +75,7 @@ def in_house_s3_configs():
     args_rasterio_l = [
         {"kwargs": "profile_name"},
         {"name": "AWS_S3_ENDPOINT", "kwargs": "endpoint", "env": "AWS_S3_ENDPOINT"},
+        {"name": "AWS_ENDPOINT_URL", "kwargs": "endpoint", "env": "AWS_ENDPOINT_URL"},
         {"name": "CPL_AWS_CREDENTIALS_FILE", "env": "AWS_SHARED_CREDENTIALS_FILE"},
         {"name": "AWS_CONFIG_FILE", "env": "AWS_CONFIG_FILE"},
         {
@@ -92,6 +93,7 @@ def in_house_s3_configs():
     args_pyogrio_l = [
         {"name": "AWS_PROFILE", "kwargs": "profile_name", "env": "AWS_PROFILE"},
         {"name": "AWS_S3_ENDPOINT", "kwargs": "endpoint", "env": "AWS_S3_ENDPOINT"},
+        {"name": "AWS_ENDPOINT_URL", "kwargs": "endpoint", "env": "AWS_ENDPOINT_URL"},
         {"name": "CPL_AWS_CREDENTIALS_FILE", "env": "AWS_SHARED_CREDENTIALS_FILE"},
         {"name": "AWS_CONFIG_FILE", "env": "AWS_CONFIG_FILE"},
         {"name": "AWS_NO_SIGN_REQUEST", "kwargs": "no_sign_request"},
@@ -117,6 +119,14 @@ def _s3fs_configs() -> list[dict[str, Any]]:
 
     """
     return [
+        {
+            "name": "endpoint_url",
+            "kwargs": "endpoint",
+            "env": "AWS_ENDPOINT_URL",
+            "prefix": "https://",
+        },
+        # Environment variables are taken into order, so AWS_S3_ENDPOINT overrides AWS_ENDPOINT_URL
+        # This is the wanted behaviour
         {
             "name": "endpoint_url",
             "kwargs": "endpoint",
@@ -564,8 +574,8 @@ def download(src: AnyPathStrType, dst: AnyPathStrType) -> Path:
     :func:`s3_storage_options`), as nothing is injected globally.
 
     Args:
-        src (AnyPathStrType): Cloud path to download (file or directory)
-        dst (AnyPathStrType): Local destination (file or folder)
+        src (:any:`AnyPathStrType`): Cloud path to download (file or directory)
+        dst (:any:`AnyPathStrType`): Local destination (file or folder)
 
     Returns:
         Path: Local path of the downloaded file or folder

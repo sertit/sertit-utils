@@ -51,9 +51,9 @@ LOGGER = logging.getLogger(SU_NAME)
 
 def to_gdf(any_gpd_type: gpd.GeoDataFrame | gpd.GeoSeries) -> gpd.GeoDataFrame:
     """
-    Converts a GeoPandas object to a GeoDataFrame.
+    Converts a GeoPandas object to a :class:`geopandas:geopandas.GeoDataFrame`.
 
-    This function accepts either a GeoDataFrame or GeoSeries and ensures that the output is always a properly formatted GeoDataFrame.
+    This function accepts either a GeoDataFrame or :class:`geopandas:geopandas.GeoSeries` and ensures that the output is always a properly formatted GeoDataFrame.
     If the input is a GeoSeries, it is wrapped into a GeoDataFrame with the same geometry and coordinate reference system (CRS).
 
     Args:
@@ -82,7 +82,7 @@ def to_gdf(any_gpd_type: gpd.GeoDataFrame | gpd.GeoSeries) -> gpd.GeoDataFrame:
 
 def ensure_gdf(function: Callable[..., Any]) -> Callable[..., Any]:
     """
-    Ensure a GeoDataFrame as input (converts the GeoSeries into a GeoDataFrame and reads the paths)
+    Ensure a :class:`geopandas:geopandas.GeoDataFrame` as input (converts the :class:`geopandas:geopandas.GeoSeries` into a GeoDataFrame and reads the paths)
 
     Args:
         function (Callable): Function to decorate
@@ -137,7 +137,7 @@ def from_polygon_to_bounds(
     sorted as :code:`left, bottom, right, top`.
 
     Args:
-        polygon (AnyPolygonType): Polygon to convert
+        polygon (:any:`AnyPolygonType`): :class:`shapely:shapely.Polygon` to convert
 
     Returns:
         (float, float, float, float): left, bottom, right, top
@@ -171,7 +171,7 @@ def from_bounds_to_polygon(
         top (float): Top coordinates
 
     Returns:
-        Polygon: Polygon corresponding to the bounds
+        :class:`shapely:shapely.Polygon`: Polygon corresponding to the bounds
 
     Example:
         >>> poly = from_bounds_to_polygon(0.0, 0.0, 1.0, 1.0)
@@ -184,13 +184,13 @@ def from_bounds_to_polygon(
 @ensure_gdf
 def get_wider_exterior(vector: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
-    Get the wider exterior of a MultiPolygon as a Polygon
+    Get the wider exterior of a :class:`shapely:shapely.MultiPolygon` as a :class:`shapely:shapely.Polygon`
 
     Args:
         vector (gpd.GeoDataFrame): Input vector
 
     Returns:
-        gpd.GeoDataFrame: The wider exterior
+        :class:`geopandas:geopandas.GeoDataFrame`: The wider exterior
 
     Example:
         >>> from shapely import MultiPolygon
@@ -227,7 +227,7 @@ def make_valid(gdf: gpd.GeoDataFrame, verbose=False) -> gpd.GeoDataFrame:
     Better to use :code:`gpd.make_valid` if you can.
 
     Args:
-        gdf (gpd.GeoDataFrame): GeoDataFrame to repair
+        gdf (gpd.GeoDataFrame): :class:`geopandas:geopandas.GeoDataFrame` to repair
         verbose (bool): Verbose invalid geometries
 
     Returns:
@@ -292,7 +292,7 @@ def simplify_footprint(
         max_nof_vertices (int): Maximum number of vertices of the wanted footprint
 
     Returns:
-        gpd.GeoDataFrame: Simplified footprint
+        :class:`geopandas:geopandas.GeoDataFrame`: Simplified footprint
 
     Example:
         >>> import numpy as np
@@ -344,7 +344,7 @@ def fill_polygon_holes(
     gpd_results: gpd.GeoDataFrame, threshold: float | None = None
 ) -> gpd.GeoDataFrame:
     """
-    Fill holes over a given threshold on the hole area (in meters) for all polygons of a GeoDataFrame.
+    Fill holes over a given threshold on the hole area (in meters) for all polygons of a :class:`geopandas:geopandas.GeoDataFrame`.
     If the threshold is set to None, every hole is filled.
 
     Args:
@@ -405,12 +405,12 @@ def fill_polygon_holes(
 @misc.strip_kwargs
 def line_merge(lines: gpd.GeoDataFrame, **kwargs) -> gpd.GeoDataFrame:
     """
-    :code:`shapely.line_merge` algorithm applied to a GeoDataFrame.
+    :code:`shapely.line_merge` algorithm applied to a :class:`geopandas:geopandas.GeoDataFrame`.
 
     See the corresponding documentation for more insights about the details of this function.
 
     Args:
-        lines (gpd.GeoDataFrame): MultiLineString as a GeoDataFrame.
+        lines (gpd.GeoDataFrame): :class:`shapely:shapely.MultiLineString` as a GeoDataFrame.
         **kwargs: Other :code:`shapely.line_merge` arguments
             Arguments the function doesn't accept are warned and dropped
 
@@ -450,7 +450,7 @@ def split(polygons: gpd.GeoDataFrame, splitter: gpd.GeoDataFrame):
         splitter (gpd.GeoDataFrame): Splitter to split the polygons
 
     Returns:
-        gpd.GeoDataFrame: Split GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: Split GeoDataFrame
 
     Example:
         >>> from shapely import LineString
@@ -491,7 +491,7 @@ def intersects(
     buffer_on_input: float | None = None,
 ) -> gpd.GeoDataFrame:
     """
-    Select the polygons of the input GeoDataFrame that intersects the other one and return them.
+    Select the polygons of the input :class:`geopandas:geopandas.GeoDataFrame` that intersects the other one and return them.
 
     A buffer can be added on the input GeoDataFrame to be sure the intersection is ok.
     For example, when dealing with polygons and points on their borders, sometimes the points fall a tiny bit outside the polygon boundary and are not considered as intersecting.
@@ -539,7 +539,7 @@ def buffer(vector: gpd.GeoDataFrame, buffer_m: float, **kwargs) -> gpd.GeoDataFr
     """
     Add a buffer on a vector.
 
-    :code:`gpd.buffer` algorithm returning a GeoDataFrame instead of a GeoSeries.
+    :code:`gpd.buffer` algorithm returning a :class:`geopandas:geopandas.GeoDataFrame` instead of a :class:`geopandas:geopandas.GeoSeries`.
 
     Args:
         vector (gpd.GeoDataFrame): Input vector
@@ -719,7 +719,7 @@ def force_2d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     Have the :code:`force_2d` function even with :code:`geopandas < 1.0.0`
 
     Args:
-        vect (gpd.GeoDataFrame): GeoDataFrame to convert to 2D
+        vect (gpd.GeoDataFrame): :class:`geopandas:geopandas.GeoDataFrame` to convert to 2D
 
     Returns:
         gpd.GeoDataFrame: GeoDataFrame with 2D geometries
@@ -744,7 +744,7 @@ def force_3d(vect: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     Have the :code:`force_3d` function even with :code:`geopandas < 1.0.0`
 
     Args:
-        vect (gpd.GeoDataFrame): GeoDataFrame to convert to 3D
+        vect (gpd.GeoDataFrame): :class:`geopandas:geopandas.GeoDataFrame` to convert to 3D
 
     Returns:
         gpd.GeoDataFrame: GeoDataFrame with 3D geometries

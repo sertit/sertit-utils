@@ -347,6 +347,9 @@ def test_read_archived(landsat_prod, landsat_zip, landsat_tar):
 
     map_overlay_extracted = vectors.read(map_overlay_extracted_path)
 
+    # Just be sure the vector is not empty
+    assert len(map_overlay_extracted) > 0 and map_overlay_extracted.area.sum() > 0
+
     ci.assert_geom_equal(
         map_overlay_extracted,
         vectors.read(

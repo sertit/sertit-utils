@@ -29,15 +29,15 @@ if TYPE_CHECKING:
 
 def scale(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
     """
-    Scale a raster given as a np.ndarray between 0 and 1.
+    Scale a raster given as a :class:`numpy:numpy.ndarray` between 0 and 1.
 
     The min max are computed with percentiles (2 by default), but can be true min/max if :code:`perc=0`.
 
-    .. WARNING::
+    Warning:
         If 3D, the raster should be in rasterio's convention: :code:`(count, height, width)`
 
     Args:
-        array (AnyNumpyArray): Matrix to be scaled
+        array (:any:`AnyNumpyArray`): Matrix to be scaled
         perc (int): Percentile to cut. 0 = min/max, 2 by default
 
     Returns:
@@ -102,7 +102,7 @@ def scale_to_uint8(array: AnyNumpyArray, perc: int = 2) -> AnyNumpyArray:
     0 will be the nodata.
 
     Args:
-        array (AnyNumpyArray): Array to rescale
+        array (:any:`AnyNumpyArray`): Array to rescale
         perc (int): Percentile to cut. 0 = min/max, 2 by default
 
     Returns:

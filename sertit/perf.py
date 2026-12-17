@@ -35,7 +35,7 @@ def get_max_cores() -> int:
     Retrieves the maximum number of CPU cores to be used by any function.
 
     This function determines the number of maximum allowable cores by first attempting
-    to fetch the value from the environment variable `SERTIT_UTILS_MAX_CORES`. If the environment
+    to fetch the value from the environment variable ``SERTIT_UTILS_MAX_CORES``. If the environment
     variable is not set, it defaults to the total number of available CPU cores minus 2.
 
     Returns:

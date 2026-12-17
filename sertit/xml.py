@@ -46,7 +46,7 @@ def read(xml_path: AnyPathStrType) -> _Element:
     Read an XML file, even stored on the cloud.
 
     Args:
-        xml_path (AnyPathStrType): Path to the XML file
+        xml_path (:any:`AnyPathStrType`): Path to the XML file
 
     Returns:
         _Element: XML Root
@@ -96,7 +96,7 @@ def read_archive(
     - path to the archive plus a regex looking inside the archive. Same behaviour as :code:`files.read_archived_xml`.
 
     Args:
-        path (AnyPathStrType): Path to the XML file, stored inside an archive or path to the archive itself
+        path (:any:`AnyPathStrType`): Path to the XML file, stored inside an archive or path to the archive itself
         regex (str): Optional. If specified, :code:`path` should be the archive path and :code:`regex` should be used to find the XML file inside the archive.
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 

@@ -53,7 +53,7 @@ def remove(path: AnyPathStrType) -> None:
     or fsspec's :code:`rm` for cloud paths (recursive for directories).
 
     Args:
-        path (AnyPathStrType): Path to be removed
+        path (:any:`AnyPathStrType`): Path to be removed
 
     Example:
         >>> with tempfile.TemporaryDirectory() as tmp:
@@ -93,7 +93,7 @@ def remove_by_pattern(
     Remove files corresponding to a pattern from a directory.
 
     Args:
-        directory (AnyPathStrType): Directory where to find the files
+        directory (:any:`AnyPathStrType`): Directory where to find the files
         name_with_wildcard (str): Filename (wildcards accepted)
         extension (str): Extension wanted, optional. With or without point. (yaml or .yaml accepted)
 
@@ -131,8 +131,8 @@ def copy(src: AnyPathStrType, dst: AnyPathStrType) -> AnyPathType:
     Copy a file or a directory (recursively) with :code:`copytree` or :code:`copy2`.
 
     Args:
-        src (AnyPathStrType): Source Path
-        dst (AnyPathStrType): Destination Path (file or folder)
+        src (:any:`AnyPathStrType`): Source Path
+        dst (:any:`AnyPathStrType`): Destination Path (file or folder)
 
     Returns:
         AnyPathType: New path
@@ -245,7 +245,7 @@ def read_json(json_file: AnyPathStrType, print_file: bool = True) -> dict[str, A
     Read a JSON file
 
     Args:
-        json_file (AnyPathStrType): Path to JSON file
+        json_file (:any:`AnyPathStrType`): Path to JSON file
         print_file (bool):  Print the configuration file
 
     Returns:
@@ -278,7 +278,7 @@ def save_json(json_dict: dict[str, Any], output_json: AnyPathStrType, **kwargs) 
 
     Args:
         json_dict (dict): Json dictionary
-        output_json (AnyPathStrType): Output file
+        output_json (:any:`AnyPathStrType`): Output file
         **kwargs: Other :code:`json.dump` arguments
             Arguments it doesn't accept are warned and dropped
 
@@ -332,7 +332,7 @@ def read_yaml(yaml_file: AnyPathStrType, print_file: bool = True) -> dict[str, A
     Read a YAML file
 
     Args:
-        yaml_file (AnyPathStrType): Path to YAML file
+        yaml_file (:any:`AnyPathStrType`): Path to YAML file
         print_file (bool):  Print the configuration file
 
     Returns:
@@ -361,7 +361,7 @@ def save_yaml(yaml_dict: dict[str, Any], output_yaml: AnyPathStrType, **kwargs) 
 
     Args:
         yaml_dict (dict): YAML dictionary
-        output_yaml (AnyPathStrType): Output file
+        output_yaml (:any:`AnyPathStrType`): Output file
         **kwargs: Other :code:`yaml.dump` arguments
             Arguments it doesn't accept are warned and dropped
 
@@ -390,7 +390,7 @@ def save_obj(obj: Any, path: AnyPathStrType, **kwargs) -> None:
 
     Args:
         obj (Any): Any object serializable
-        path (AnyPathStrType): Path where to write the pickle
+        path (:any:`AnyPathStrType`): Path where to write the pickle
         **kwargs: Other :code:`dill.dump` arguments
             Arguments it doesn't accept are warned and dropped
 
@@ -409,7 +409,7 @@ def load_obj(path: AnyPathStrType) -> Any:
     Load a pickled object.
 
     Args:
-        path (AnyPathStrType): Path of the pickle
+        path (:any:`AnyPathStrType`): Path of the pickle
 
     Returns:
         object (Any): Pickled object

@@ -72,10 +72,17 @@ def extract_file(
         AnyPathType: Extracted directory paths
 
     Example:
-        >>> file_path = 'D:/path/to/zip.zip'
-        >>> output = 'D:/path/to/output'
-        >>> extract_file(file_path, output, overwrite=True)
-        D:/path/to/output/zip'
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        ...     _ = z.writestr("product/meta.xml", "<root><item>1</item></root>")
+        >>> extracted = extract_file(zip_path, AnyPath(tmp_dir.name) / "output", overwrite=True)
+        >>> extracted.name
+        'product'
     """
     # Convert to path
     file_path = AnyPath(file_path)
@@ -138,10 +145,20 @@ def extract_files(
     Extract all archived files. Overwrites if specified.
 
     Example:
-        >>> file_path = ['D:/path/to/zip1.zip', 'D:/path/to/zip2.zip']
-        >>> output = 'D:/path/to/output'
-        >>> extract_files(file_path, output, overwrite=True)
-        ['D:/path/to/output.zip1', 'D:/path/to/output.zip2']
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> for i in (1, 2):
+        ...     with zipfile.ZipFile(str(AnyPath(tmp_dir.name) / f"zip{i}.zip"), "w") as z:
+        ...         _ = z.writestr(f"zip{i}/meta.xml", "<root/>")
+        >>> paths = extract_files(
+        ...     [AnyPath(tmp_dir.name) / "zip1.zip", AnyPath(tmp_dir.name) / "zip2.zip"],
+        ...     AnyPath(tmp_dir.name) / "output",
+        ...     overwrite=True,
+        ... )
+        >>> [p.name for p in paths]
+        ['zip1', 'zip2']
 
     Args:
         archives (list[AnyPathStrType]): List of archives to be extracted
@@ -170,12 +187,23 @@ def read_archived_file(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): Regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
     Returns:
          bytes: Archived file in bytes
+
+    Example:
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        >>> read_archived_file(zip_path, r".*data.txt")
+        b'hello'
     """
     archive_path = AnyPath(archive_path)
 
@@ -231,7 +259,7 @@ def read_archived_xml(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): XML regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
@@ -239,10 +267,16 @@ def read_archived_xml(
          etree._Element: XML file
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> read_archived_xml(arch_path, file_regex)
-        <Element LANDSAT_METADATA_FILE at 0x1c90007f8c8>
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/meta.xml", "<root><item>1</item></root>")
+        >>> xml = read_archived_xml(zip_path, r".*meta.xml")
+        >>> xml.tag
+        'root'
     """
     xml_bytes = read_archived_file(
         archive_path,
@@ -262,7 +296,7 @@ def read_archived_html(
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): HTML regex (used by re) as it can be found in the getmembers() list
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
 
@@ -270,10 +304,16 @@ def read_archived_html(
          html._Element: HTML file
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> read_archived_html(arch_path, file_regex)
-        <Element html at 0x1c90007f8c8>
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/page.html", "<html><body>hi</body></html>")
+        >>> page = read_archived_html(zip_path, r".*page.html")
+        >>> page.tag
+        'html'
     """
     html_bytes = read_archived_file(archive_path, regex, file_list=file_list)
 
@@ -289,18 +329,24 @@ def archive(
     Archives a folder recursively.
 
     Args:
-        folder_path (AnyPathStrType): Folder to archive
-        archive_path (AnyPathStrType): Archive path, with or without extension
+        folder_path (:any:`AnyPathStrType`): Folder to archive
+        archive_path (:any:`AnyPathStrType`): Archive path, with or without extension
         fmt (Literal["zip", "tar", "gztar", "bztar", "xztar"]): Format of the archive, used by :code:`shutil.make_archive`. Choose between [zip, tar, gztar, bztar, xztar]
 
     Returns:
         str: Archive filename
 
     Example:
-        >>> folder_path = 'D:/path/to/folder_to_archive'
-        >>> archive_path = 'D:/path/to/output'
-        >>> archive = archive(folder_path, archive_path, fmt="gztar")
-        'D:/path/to/output/folder_to_archive.tar.gz'
+        >>> import os
+        >>> import tempfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> folder_path = AnyPath(tmp_dir.name) / "folder_to_archive"
+        >>> os.mkdir(str(folder_path))
+        >>> with open(str(folder_path / "file.txt"), "w") as f:
+        ...     _ = f.write("x")
+        >>> archive(folder_path, AnyPath(tmp_dir.name) / "output", fmt="gztar").name
+        'output.tar.gz'
     """
     archive_path = AnyPath(archive_path)
     folder_path = AnyPath(folder_path)
@@ -328,7 +374,7 @@ def add_to_zip(
     Add folders to an already existing zip file (recursively).
 
     Args:
-        zip_path (AnyPathStrType): Already existing zip file
+        zip_path (:any:`AnyPathStrType`): Already existing zip file
         dirs_to_add (list | AnyPathStrType): Directories to add
 
     Returns:
@@ -336,10 +382,21 @@ def add_to_zip(
         updated and uploaded back, no local copy is kept)
 
     Example:
-        >>> zip_path = 'D:/path/to/zip.zip'
-        >>> dirs_to_add = ['D:/path/to/dir1', 'D:/path/to/dir2']
-        >>> add_to_zip(zip_path, dirs_to_add)
-        zip.zip contains 2 more folders, dir1 and dir2
+        >>> import os
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        >>> folder = AnyPath(tmp_dir.name) / "folder_to_archive"
+        >>> os.mkdir(str(folder))
+        >>> with open(str(folder / "file.txt"), "w") as f:
+        ...     _ = f.write("x")
+        >>> updated = add_to_zip(zip_path, folder)
+        >>> sorted(zipfile.ZipFile(str(updated)).namelist())
+        ['folder_to_archive/', 'folder_to_archive/file.txt', 'product/data.txt']
     """
     zip_path = AnyPath(zip_path)
 
@@ -420,15 +477,23 @@ def get_archived_file_list(archive_path: AnyPathStrType) -> list[str]:
     Only works with .zip and .tar files.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
 
     Returns:
         list[str]: All files contained in the given archive
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> get_archived_file_list(arch_path, file_regex)
-        ['file_1.txt', 'file_2.tif', 'file_3.xml', 'file_4.geojson']
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        ...     _ = z.writestr("product/meta.xml", "<root><item>1</item></root>")
+        ...     _ = z.writestr("product/page.html", "<html><body>hi</body></html>")
+        >>> get_archived_file_list(zip_path)
+        ['product/data.txt', 'product/meta.xml', 'product/page.html']
     """
     archive_path = AnyPath(archive_path)
 
@@ -466,13 +531,13 @@ def get_archived_path(
     Get archived files path from inside the archive.
     Only works with .zip and .tar files.
 
-    .. WARNING::
+    Warning:
         If :code:`as_list` is :code:`False`, it will only return the first file matched !
 
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): File regex (used by re) as it can be found in the getmembers() list
         as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
         case_sensitive (bool): If true, the regex is case-sensitive.
@@ -482,10 +547,16 @@ def get_archived_path(
         str | list[str]: Path from inside the zipfile
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> path = get_archived_path(arch_path, file_regex)
-        'dir/filename.tif'
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        ...     _ = z.writestr("product/meta.xml", "<root><item>1</item></root>")
+        >>> get_archived_path(zip_path, r".*data.txt")
+        'product/data.txt'
     """
     # Get file list
     archive_path = AnyPath(archive_path)
@@ -519,23 +590,23 @@ def get_archived_rio_path(
     """
     Get archived file path from inside the archive, to be read with rasterio:
 
-    - :code:`zip+file://{zip_path}!{file_name}`
-    - :code:`tar+file://{tar_path}!{file_name}`
+    - Local archive: :code:`/vsi{zip|tar}/{archive_path}/{file_name}` (GDAL :code:`/vsi` path)
+    - Cloud archive: :code:`{zip|tar}+file+{archive_path}!{file_name}`
 
 
     See `here <https://rasterio.readthedocs.io/en/latest/topics/datasets.html?highlight=zip#dataset-identifiers>`_
     for more information.
 
-    .. WARNING::
+    Warning:
         It wont be readable by pandas, geopandas or xmltree !
 
-    .. WARNING::
+    Warning:
         If :code:`as_list` is :code:`False`, it will only return the first file matched !
 
     You can use this `site <https://regexr.com/>`_ to build your regex.
 
     Args:
-        archive_path (AnyPathStrType): Archive path
+        archive_path (:any:`AnyPathStrType`): Archive path
         regex (str): File regex (used by re) as it can be found in the getmembers() list
         as_list (bool): If true, returns a list (including all found files). If false, returns only the first match
         file_list (list): List of files contained in the archive. Optional, if not given it will be re-computed.
@@ -544,12 +615,16 @@ def get_archived_rio_path(
         str | list[str]: Band path that can be read by rasterio
 
     Example:
-        >>> arch_path = 'D:/path/to/zip.zip'
-        >>> file_regex = '.*dir.*file_name'  # Use .* for any character
-        >>> path = get_archived_tif_path(arch_path, file_regex)
-        'zip+file://D:/path/to/output.zip!dir/filename.tif'
-        >>> rasterio.open(path)
-        <open DatasetReader name='zip+file://D:/path/to/output.zip!dir/filename.tif' mode='r'>
+        >>> import tempfile
+        >>> import zipfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> zip_path = AnyPath(tmp_dir.name) / "product.zip"
+        >>> with zipfile.ZipFile(str(zip_path), "w") as z:
+        ...     _ = z.writestr("product/data.txt", "hello")
+        >>> rio_path = get_archived_rio_path(zip_path, r".*data.txt")
+        >>> rio_path.startswith("/vsizip/")
+        True
     """
     archive_path = AnyPath(archive_path)
     ext = path.get_ext(archive_path)

@@ -40,8 +40,12 @@
 - FIX: `reproject`: in-memory fallback raised a `TypeError` (comparison of the exception object with a string)
 - FIX: `logs.reset_logging` set the non-existent `manager.disabled` attribute instead of `manager.disable`
 - FIX: `arcpy.ArcPyLogger.__del__` crashed when the logger was never created
+- FIX: `rasters.slope` with `in_pct=True` tanned the DEM elevation instead of the slope
 - DEPS: Move `s3fs` from `dask` extra to base dependencies
-- DOC: Various updates and corrections ([#30(https://github.com/sertit/sertit-utils/issues/30))
+- DOC: Various updates and corrections ([#30](https://github.com/sertit/sertit-utils/issues/30))
+- DOC: Fix broken docstring examples and add missing ones in `rasters`, `vectors` and `archives` ([#30](https://github.com/sertit/sertit-utils/issues/30))
+- DOC: Correct stale docstrings in `_get_new_dim` (rasters) and `get_archived_rio_path` (archives)
+- DOC: Add usecase notebooks `cloud_rasters_upath_dask`, `reading_archives`, `paths_and_files` and `vectors_and_geometry` ([#30](https://github.com/sertit/sertit-utils/issues/30))
 - CI: Test dask laziness at function level rather than test level ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - CI: De-duplicate CI files between `rasters` and `rasters_rio`
 - CI: Allow the use of s3 storage as long as `CI_SERTIT_S3` is set to 1

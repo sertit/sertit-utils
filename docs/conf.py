@@ -15,6 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import os
+from datetime import date
 
 import sertit
 
@@ -52,14 +53,19 @@ myst_enable_extensions = [
     "substitution",
 ]
 
+# Autodoc
+autodoc_default_options = {
+    "member-order": "groupwise",
+    "show-inheritance": "yes",
+}
+napoleon_google_docstring = True
+
 # Notebook integration parameters
 nb_execution_mode = "cache"
 nb_execution_timeout = -1
 
-# Manage new READTHEDOCS output mechanism
-cache_path = os.getenv("READTHEDOCS_OUTPUT")
-if cache_path is not None:
-    nb_execution_cache_path = f"{cache_path}../docs/_build/.jupyter_cache"
+# Merge stderr and stdout
+nb_merge_streams = True
 
 # This is going to generate a banner on top of each notebook
 nbsphinx_prolog = ""
@@ -80,7 +86,9 @@ master_doc = "index"
 
 # General information about the project.
 project = "sertit"
-copyright = "Copyright 2026, SERTIT-ICube - France, https://sertit.unistra.fr/"
+copyright = (
+    f"Copyright {date.today().year}, SERTIT-ICube - France, https://sertit.unistra.fr/"
+)
 author = "ICube-SERTIT"
 
 # The version info for the project you're documenting, acts as replacement for
@@ -161,10 +169,13 @@ intersphinx_mapping = {
     "xarray": ("https://docs.xarray.dev/en/latest", None),
     "universal_pathlib": ("https://universal-pathlib.readthedocs.io/en/latest/", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
+    "dask": ("https://docs.dask.org/en/latest/", None),
+    "shapely": ("https://shapely.readthedocs.io/en/stable/", None),
 }
 
 add_function_parentheses = False
 add_module_names = False
+modindex_common_prefix = ["sertit."]
 
 
 def _html_page_context(app, pagename, templatename, context, doctree):
@@ -173,6 +184,27 @@ def _html_page_context(app, pagename, templatename, context, doctree):
         context["theme_use_edit_page_button"] = False
 
 
+def my_doc_skip(app, what, name, obj, skip, options):
+    """
+    https://www.sphinx-doc.org/en/master/usage/extensions/autodoc.html#skipping-members
+    """
+    skip = False
+
+    # Skip these docstrings
+    private = name.startswith("_") and name != "__init__"
+    ghosted_fct = what == "function" and name in [
+        "cache",
+        "cached_property",
+    ]
+    ghosted = ghosted_fct
+
+    if ghosted or private:
+        skip = True
+
+    return skip
+
+
 def setup(app):
     """dummy docstring for pydocstyle"""
+    app.connect("autodoc-skip-member", my_doc_skip)
     app.connect("html-page-context", _html_page_context)

@@ -228,7 +228,7 @@ def is_chunked(array: AnyXrDataStructure) -> bool:
     (i.e. its data has not been computed and is not loaded into memory as a numpy array)
 
     Args:
-        array (AnyXrDataStructure): Array to check
+        array (:any:`AnyXrDataStructure`): Array to check
 
     Returns:
         bool: True if the array is still chunked
@@ -258,7 +258,7 @@ def is_computed(array: AnyXrDataStructure) -> bool:
     (i.e. its data is loaded into memory as a numpy array, and not chunked)
 
     Args:
-        array (AnyXrDataStructure): Array to check
+        array (:any:`AnyXrDataStructure`): Array to check
 
     Returns:
         bool: True if the array is computed

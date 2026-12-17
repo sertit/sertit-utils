@@ -402,12 +402,12 @@ def run_in_conda_env(
     This function is designed to solve ArcGis limits by running executables in another conda environment,
     which solves a lot of issues.
 
-    The `extend_env` argument allows one to add environment variable in the child subprocess.
+    The ``extend_env`` argument allows one to add environment variable in the child subprocess.
     For example, if parent_env = { "PYTHON_PATH": "/path/to/python_lib,/another_path/to/python_lib", "VAR": "True" }
     and extend_env = {"PYTHON_PATH": "/child_path/to/python_lib,/another_path/to/python_lib"}
     Then, child_env = {"PYTHON_PATH": "/child_path/to/python_lib,/another_path/to/python_lib", "VAR": "True"}
 
-    The child_env took the whole `PYTHON_PATH` variable from `extend_env` and the variable `VAR` from the parent_env.
+    The child_env took the whole ``PYTHON_PATH`` variable from ``extend_env`` and the variable ``VAR`` from the parent_env.
 
     Args:
         executable (list[str]): Executable name, with additional arguments to be passed to the executable on invocation.

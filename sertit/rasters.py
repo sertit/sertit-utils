@@ -130,16 +130,16 @@ def get_nodata_value_from_dtype(dtype: str | np.dtype | type) -> float:
         float: Nodata value
 
     Example:
-        >>> rasters.get_nodata_value_from_dtype("uint8")
+        >>> get_nodata_value_from_dtype("uint8")
         255
 
-        >>> rasters.get_nodata_value_from_dtype("uint16")
+        >>> get_nodata_value_from_dtype("uint16")
         65535
 
-        >>> rasters.get_nodata_value_from_dtype("int8")
+        >>> get_nodata_value_from_dtype("int8")
         -128
 
-        >>> rasters.get_nodata_value_from_dtype("float")
+        >>> get_nodata_value_from_dtype("float")
         -9999
     """
     dtype = np.dtype(dtype)
@@ -192,7 +192,7 @@ def bigtiff_value(arr: Any) -> str:
 
 def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
     """
-    Allows a function to ingest AnyRasterType and convert it into a xr.DataArray:
+    Allows a function to ingest AnyRasterType and convert it into a :class:`xarray:xarray.DataArray`:
 
     - a path (:code:`Path`, :code:`UPath` or :code:`str`)
     - a :code:`xarray.Dataset` or a :code:`xarray.DataArray`
@@ -206,18 +206,31 @@ def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
         Callable: decorated function
 
     Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>>
         >>> # Create mock function
         >>> @any_raster_to_xr_ds
         ... def fct(ds):
-        ...     read(ds)
+        ...     return read(ds)
         >>>
         >>> # Test the two ways
-        >>> read1 = fct("path/to/raster.tif")
-        >>> with rasterio.open("path/to/raster.tif") as ds:
+        >>> read1 = fct(raster_path)
+        >>> with rasterio.open(str(raster_path)) as ds:
         ...     read2 = fct(ds)
         >>>
         >>> # Test
-        >>> read1 == read2
+        >>> read1.equals(read2)
         True
     """
 
@@ -226,7 +239,7 @@ def any_raster_to_xr_ds(function: Callable[..., Any]) -> Callable[..., Any]:
         """
         Path or dataset wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path or its dataset
+            any_raster_type (:any:`AnyRasterType`): Raster path or its dataset
             *args: args
             **kwargs: kwargs
 
@@ -288,19 +301,34 @@ def rasterize(
     If set to :code:`None`, the raster is filled with :code:`default_value` (i.e. binary).
 
     Args:
-        xda (xr.DataArray): Path to the raster or a rasterio dataset or a xarray.DataArray, used as base for the vector's rasterization data (shape, etc.)
-        vector (AnyVectorType): Vector to be rasterized
+        xda (xr.DataArray): Path to the raster or a rasterio dataset or a :class:`xarray:xarray.DataArray`, used as base for the vector's rasterization data (shape, etc.)
+        vector (:any:`AnyVectorType`): Vector to be rasterized
         value_field (str): Field of the vector with the values to be burnt on the raster (should be scalars). If left to None, the raster will be binary.
         default_nodata (int): Default nodata of the raster (outside the vector in the raster extent)
-        default_value (int): Used as value for all geometries, if `value_field` not provided
+        default_value (int): Used as value for all geometries, if ``value_field`` not provided
         name (str): Name to give to the raster
     Returns:
         AnyXrDataStructure: Rasterized vector
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> vec_path = "path/to/vector.shp"
-        >>> rasterize(raster_path, vec_path, value_field="classes")
+        >>> import tempfile
+        >>> import geopandas as gpd
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> from shapely.geometry import box
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> aoi = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        >>> rasterized = rasterize(raster_path, aoi, default_value=1)
+        >>> float(np.sum(rasterized.data.compute()))
+        4.0
     """
     vector = vectors.read(vector, crs=xda.rio.crs)
 
@@ -367,17 +395,17 @@ def vectorize(
     """
     Vectorize a raster into class polygons.
 
-    When :code:`dissolve` is :code:`False`, it returns a GeoDataFrame with one geometry per
+    When :code:`dissolve` is :code:`False`, it returns a :class:`geopandas:geopandas.GeoDataFrame` with one geometry per
     cluster of identical pixel value, the value being stored as an attribute. When
     :code:`dissolve` is :code:`True`, all polygons are merged into a single one.
 
-    .. WARNING::
+    Warning:
         This function is not lazy yet: with chunked (dask) data the raster is computed before
         being vectorized. The number of polygons to build also drives the computing time,
         so be careful on large rasters.
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         values (int | list[Any] | tuple[int, int] | None): A number, a list or one-dimensional array of discrete values, a two-number tuple
             for an inclusive (minimum, maximum) range, or "None" (the default) for every valid value.
         keep_values (bool): If True, keep the given values; if False, discard them and keep the others.
@@ -386,6 +414,25 @@ def vectorize(
 
     Returns:
         gpd.GeoDataFrame: Vector with the raster values (unless :code:`dissolve` is set)
+
+    Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> vec = vectorize(raster_path)
+        >>> vec.columns.tolist()
+        ['id', 'geometry', 'raster_value']
+        >>> sorted(vec.raster_value)
+        [1.0, 2.0]
     """
     if dask.is_chunked(xda):
         LOGGER.warning("'vectorize' function is not lazy yet. Computing the raster.")
@@ -435,26 +482,37 @@ def get_valid_vector(xda: xr.DataArray, default_nodata: int = 0) -> gpd.GeoDataF
     Pay attention that multiple polygons can be returned.
     If you want only the footprint of the raster, please use :py:func:`get_footprint`.
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet) (it depends on :func:`vectorize`).
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         default_nodata (int): Default nodata value used when the raster has no nodata
 
     Returns:
-        gpd.GeoDataFrame: Vector of the valid data
+        :class:`geopandas:geopandas.GeoDataFrame`: Vector of the valid data
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
         >>> valid1 = get_valid_vector(raster_path)
         >>>
         >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     valid2 = get_valid_vector(ds)
+        >>> with rasterio.open(str(raster_path)) as ds:
+        ...     valid2 = get_valid_vector(ds)
         >>>
         >>> # Assert those two approaches give the same result
-        >>> valid1 == valid2
+        >>> valid1.equals(valid2)
         True
     """
     return vectorize(xda, values=None, dissolve=True, default_nodata=default_nodata)
@@ -478,7 +536,7 @@ def mask(
     result returned as a :code:`xarray`.
 
     Args:
-        xda (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xda (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
@@ -488,18 +546,25 @@ def mask(
         AnyXrDataStructure: Masked array as a xarray
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> shape_path = "path/to/shapes.geojson"  # Any vector that geopandas can read
-        >>> shapes = gpd.read_file(shape_path)
-        >>> mask1 = mask(raster_path, shapes)
-        >>>
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     mask2 = mask(ds, shapes)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> mask1 == mask2
-        True
+        >>> import tempfile
+        >>> import geopandas as gpd
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> from shapely.geometry import box
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> shapes = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        >>> masked = mask(raster_path, shapes)
+        >>> # Outside the shape and on the nodata pixel: NaN
+        >>> int(np.isnan(masked.data).sum())
+        6
     """
     if "nodata" in kwargs:
         logs.deprecation_warning(
@@ -534,7 +599,7 @@ def paint(
     can be painted and the result returned as a :code:`xarray`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         value (int): Value to set on the shapes.
@@ -545,18 +610,28 @@ def paint(
         AnyXrDataStructure: Painted array as a xarray
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> shape_path = "path/to/shapes.geojson"  # Any vector that geopandas can read
-        >>> shapes = gpd.read_file(shape_path)
-        >>> paint1 = paint(raster_path, shapes, value=100)
-        >>>
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     paint2 = paint(ds, shapes, value=100)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> paint1 == paint2
-        True
+        >>> import tempfile
+        >>> import geopandas as gpd
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> from shapely.geometry import box
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> shapes = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        >>> painted = paint(raster_path, shapes, value=100)
+        >>> # Inside the shape: painted (the array has a band dimension)
+        >>> float(painted.data.compute()[0, 1, 1])
+        100.0
+        >>> # Outside the shape: original value kept
+        >>> float(painted.data.compute()[0, 0, 0])
+        1.0
     """
     # Fill na values in order to not interfere with the mask function
     nodata = xds.rst.nodata
@@ -599,7 +674,7 @@ def crop(
     can be cropped and the result returned as a :code:`xarray`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         shapes (gpd.GeoDataFrame | BaseGeometry | list[BaseGeometry]): Shapes with the same CRS as the dataset
             (except if a :code:`GeoDataFrame` is passed, in which case it will automatically be converted)
         **kwargs: Other :code:`geoutils.clip` options (only :code:`all_touched` is used);
@@ -609,18 +684,25 @@ def crop(
         AnyXrDataStructure: Cropped array as a xarray
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> shape_path = "path/to/shapes.geojson"  # Any vector that geopandas can read
-        >>> shapes = gpd.read_file(shape_path)
-        >>> cropped1 = crop(raster_path, shapes)
-        >>>
-        >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     cropped2 = crop(ds, shapes)
-        >>>
-        >>> # Assert those two approaches give the same result
-        >>> cropped1 == cropped2
-        True
+        >>> import tempfile
+        >>> import geopandas as gpd
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> from shapely.geometry import box
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> shapes = gpd.GeoDataFrame(geometry=[box(0, 0, 2, 2)], crs="EPSG:4326")
+        >>> cropped = crop(raster_path, shapes)
+        >>> # Cropped to the shape extent, nodata set outside
+        >>> cropped.rst.shape
+        (2, 2)
     """
     if "nodata" in kwargs:
         logs.deprecation_warning(
@@ -653,18 +735,31 @@ def __read__any_raster(
         Callable: decorated function
 
     Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>>
         >>> # Create mock function
         >>> @__read__any_raster
         ... def fct(raster):
-        ...     read(raster)
+        ...     return read(raster)
         >>>
         >>> # Test the two ways
-        >>> read1 = fct("path/to/raster.tif")
-        >>> with rasterio.open("path/to/raster.tif") as ds:
+        >>> read1 = fct(raster_path)
+        >>> with rasterio.open(str(raster_path)) as ds:
         ...     read2 = fct(ds)
         >>>
         >>> # Test
-        >>> read1 == read2
+        >>> read1.equals(read2)
         True
     """
 
@@ -673,7 +768,7 @@ def __read__any_raster(
         """
         any_raster wrapper
         Args:
-            any_raster_type (AnyRasterType): Raster path, dataset, array + metadata or xarray
+            any_raster_type (:any:`AnyRasterType`): Raster path, dataset, array + metadata or xarray
             *args: args
             **kwargs: kwargs
 
@@ -726,8 +821,7 @@ def get_new_shape(
     size: tuple[int, int] | list[int] | None = None,
 ) -> tuple[int, int]:
     """
-    Get the new shape (height, width) of a resampled raster, along with the downsampling
-    factor to select which overview to use (always >= 1).
+    Get the new shape (height, width) of a resampled raster.
 
     :code:`size` overrides :code:`resolution` when both are given.
 
@@ -739,12 +833,23 @@ def get_new_shape(
         size (tuple[int, int] | list[int] | None): Size of the array (width, height). Overrides :code:`resolution`.
 
     Returns:
-        (int, int, float): Height, width and downsampling factor.
+        tuple[int, int]: New height and new width.
+
+    Example:
+        >>> # Half the resolution: twice the size
+        >>> get_new_shape(src_width=100, src_height=50, src_res=(1, 1), resolution=0.5)
+        (100, 200)
+        >>> # A given size (width, height) overrides the resolution
+        >>> get_new_shape(src_width=100, src_height=50, src_res=(1, 1), size=(200, 100))
+        (100, 200)
+        >>> # By default, keep the original shape
+        >>> get_new_shape(src_width=100, src_height=50, src_res=(1, 1))
+        (50, 100)
     """
 
     def _get_new_dim(dim: int, res_old: float, res_new: float) -> int:
         """
-        Get the new dimension in pixels and the downsampling_factor used in GeoUtils.
+        Get the new dimension in pixels.
 
         GeoUtils takes the downsample factor as a scalar with the definition downsample = new / old resolution.
         i.e. downsample = 2 on a 10m raster means "give me the raster at a 20m resolution"
@@ -756,7 +861,7 @@ def get_new_shape(
             res_new (float): New resolution
 
         Returns:
-            (int, float): New dimension, downsampling factor (new / old)
+            int: New dimension
         """
         new_dim = int(np.round(dim * res_old / res_new))
         return new_dim
@@ -925,13 +1030,13 @@ def read(
     is set to the full URI.
 
     Args:
-        ds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        ds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         resolution (float | tuple[float | None, float | None] | list[float | None] | None): Resolution of the wanted band, in dataset resolution unit (X, Y)
         shape (tuple[int, int] | list[int] | None): Size of the array (height, width). Overrides resolution.
         window (Any): Anything that can be returned as a window (i.e. path, gpd.GeoPandas, Iterable, rasterio.Window...).
             In case of an iterable, assumption is made it corresponds to geographic bounds.
             For pixel, please provide a rasterio.Window directly.
-        resampling (Resampling): Resampling method
+        resampling (Resampling): :class:`rasterio:rasterio.enums.Resampling` method
         masked (bool): Get a masked array
         indexes (int | list[int] | None): Indexes of the band to load. Load the whole array if None. Starts at 1 like GDAL.
         as_type (str | np.dtype | None): Type in which to load the array
@@ -942,15 +1047,26 @@ def read(
         AnyXrDataStructure: Masked xarray corresponding to the raster data and its metadata
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
         >>> xds1 = read(raster_path)
         >>>
         >>> # or
-        >>> with rasterio.open(raster_path) as ds:
+        >>> with rasterio.open(str(raster_path)) as ds:
         ...     xds2 = read(ds)
         >>>
         >>> # Assert those two approaches give the same result
-        >>> xds1 == xds2
+        >>> xds1.equals(xds2)
         True
     """
     if "size" in kwargs:
@@ -1104,21 +1220,21 @@ def write(
     Default parameters
 
     - Compress with the :code:`LZW` option by default. To disable it, add the :code:`compress=None` parameter.
-    - :code:`predictor` set to `3` for float data, to `2` for integer data by default. To disable it, add the :code:`predictor=None` parameter.
-    - :code:`tiled` set to `True` by default.
+    - :code:`predictor` set to ``3`` for float data, to ``2`` for integer data by default. To disable it, add the :code:`predictor=None` parameter.
+    - :code:`tiled` set to ``True`` by default.
     - :code:`driver` is :code:`GTiff` by default. BigTiff option is set according to the estimated output weight
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy by default. Use :code:`compute=False` with a delayed return.
 
     Args:
-        xds (AnyXrDataStructure): Path to the raster or a rasterio dataset or a xarray
-        output_path (AnyPathStrType): Path where to save it (directories should be existing)
+        xds (:any:`AnyXrDataStructure`): Path to the raster or a rasterio dataset or a xarray
+        output_path (:any:`AnyPathStrType`): Path where to save it (directories should be existing)
         tags (dict[str, Any]): Tags that will be written in your file
         write_cogs_with_dask (bool): If odc-geo and imagecodecs are installed, write your COGs with Dask.
             Otherwise, the array will be loaded into memory before writing it on disk (and can cause MemoryErrors). Only used with chunked data.
         compute (bool): If True (default) and data is a dask array, then compute and save the data immediately.
-            If False, return a dask Delayed object. Call ".compute()" on the Delayed object to compute the result later.
+            If False, return a dask :class:`dask:dask.delayed.Delayed` object. Call ".compute()" on the Delayed object to compute the result later.
             Call ``dask.compute(delayed1, delayed2)`` to save multiple delayed files at once. Only useful with chunked data.
         **kwargs: Overloading metadata, i.e. :code:`nodata=255` or :code:`dtype=np.uint8`.
             Other arguments are passed to :code:`to_file` (i.e. :code:`compress` or :code:`tiled`)
@@ -1129,14 +1245,27 @@ def write(
         Any: A dask Delayed object if :code:`compute=False` and the data is chunked, otherwise :code:`None`
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>> raster_out = "path/to/out.tif"
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
         >>>
         >>> # Read raster
         >>> xds = read(raster_path)
         >>>
         >>> # Rewrite it
+        >>> raster_out = AnyPath(tmp_dir.name) / "raster_out.tif"
         >>> write(xds, raster_out)
+        >>> raster_out.exists()
+        True
     """
     delayed = None
     use_dask = dask.is_chunked(xds)
@@ -1355,8 +1484,8 @@ def collocate(
     forces the *other* raster to be exactly georeferenced onto the *reference* raster by reprojection.
 
     Args:
-        reference (AnyXrDataStructure): Reference xarray
-        other (AnyXrDataStructure): Other xarray
+        reference (:any:`AnyXrDataStructure`): Reference xarray
+        other (:any:`AnyXrDataStructure`): Other xarray
         resampling (:class:`rasterio:rasterio.enums.Resampling`): Resampling method
         **kwargs: Other arguments passed to :code:`reproject`
             Arguments it doesn't accept are warned and dropped
@@ -1365,15 +1494,36 @@ def collocate(
         AnyXrDataStructure: Collocated xarray
 
     Example:
-        >>> reference_path = "path/to/reference.tif"
-        >>> other_path = "path/to/other.tif"
-        >>> col_path = "path/to/collocated.tif"
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> reference_path = AnyPath(tmp_dir.name) / "reference.tif"
+        >>> other_path = AnyPath(tmp_dir.name) / "other.tif"
+        >>> with rasterio.open(
+        ...     str(reference_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
+        >>> with rasterio.open(
+        ...     str(other_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=6, height=6, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 0.5, 0.5),
+        ... ) as out:
+        ...     out.write(np.ones((6, 6), dtype="uint8"), 1)
         >>>
         >>> # Collocate the other to the reference
         >>> col_xds = collocate(read(reference_path), read(other_path), Resampling.bilinear)
+        >>> col_xds.rst.shape
+        (3, 3)
         >>>
         >>> # Write it
+        >>> col_path = AnyPath(tmp_dir.name) / "collocated.tif"
         >>> write(col_xds, col_path)
+        >>> col_path.exists()
+        True
     """
     if isinstance(other, xr.DataArray):
         collocated_xds = _collocate_dataarray(
@@ -1444,15 +1594,15 @@ def sieve(
     """
     Sieve a classified raster, removing small objects smaller than the given threshold.
 
-    .. WARNING::
+    Warning:
         Non-integer rasters are cast to :code:`np.uint8` before sieving, so be sure that
         your data is classified.
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet)!
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
         sieve_thresh (int): Sieving threshold in pixels
         connectivity (int): Connectivity, either 4 or 8
 
@@ -1460,14 +1610,23 @@ def sieve(
         AnyXrDataStructure: Sieved xarray
 
     Example:
-        >>> raster_path = "path/to/raster.tif"  # classified raster
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> classified_path = AnyPath(tmp_dir.name) / "classified.tif"
+        >>> with rasterio.open(
+        ...     str(classified_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 9], [1, 1, 1], [1, 1, 1]], dtype="uint8"), 1)
         >>>
-        >>> # Rewrite it
-        >>> sieved_xds = sieve(raster_path, sieve_thresh=20)
-        >>>
-        >>> # Write it
-        >>> raster_out = "path/to/raster_sieved.tif"
-        >>> write(sieved_xds, raster_out)
+        >>> # The lone class-9 pixel is smaller than the threshold: removed
+        >>> sieved_xds = sieve(classified_path, sieve_thresh=2)
+        >>> np.unique(sieved_xds.data).tolist()
+        [1]
     """
     if xds.dtype.kind not in "biu":
         LOGGER.warning(
@@ -1488,7 +1647,7 @@ def get_dim_img_path(
     A :code:`BEAM-DIMAP` file cannot be opened by rasterio, although its :code:`.img` file can.
 
     Args:
-        dim_path (AnyPathStrType): DIM path (.dim or .data)
+        dim_path (:any:`AnyPathStrType`): DIM path (.dim or .data)
         img_name (str): .img file name (or regex), in case there are multiple .img files (i.e. for S3 data)
         get_list (bool): If True, return the list of all matching .img files
 
@@ -1496,11 +1655,20 @@ def get_dim_img_path(
         list[AnyPathType] | AnyPathStrType: .img file (or list of .img files if :code:`get_list` is True)
 
     Example:
-        >>> dim_path = "path/to/dimap.dim"  # BEAM-DIMAP image
+        >>> import os
+        >>> import tempfile
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> dim_path = AnyPath(tmp_dir.name) / "product.dim"  # BEAM-DIMAP image
+        >>> data_dir = AnyPath(tmp_dir.name) / "product.data"
+        >>> os.mkdir(str(data_dir))
+        >>> with open(str(dim_path), "w") as file:
+        ...     _ = file.write("dummy")
+        >>> with open(str(data_dir / "band_1.img"), "w") as file:
+        ...     _ = file.write("dummy")
         >>> img_path = get_dim_img_path(dim_path)
-        >>>
-        >>> # Read raster
-        >>> xds = read(img_path)
+        >>> img_path.name
+        'band_1.img'
     """
     dim_path = AnyPath(dim_path)
     if dim_path.suffix == ".dim":
@@ -1521,22 +1689,34 @@ def get_extent(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     Get the extent of a raster as a :code:`geopandas.GeoDataFrame`.
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
 
     Returns:
-        gpd.GeoDataFrame: Extent as a :code:`geopandas.GeoDataFrame`
+        :class:`geopandas:geopandas.GeoDataFrame`: Extent as a :code:`geopandas.GeoDataFrame`
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>>
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.ones((3, 3), dtype="uint8"), 1)
         >>> extent1 = get_extent(raster_path)
+        >>> extent1.crs.to_epsg()
+        4326
         >>>
         >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     extent2 = get_extent(ds)
+        >>> with rasterio.open(str(raster_path)) as ds:
+        ...     extent2 = get_extent(ds)
         >>>
         >>> # Assert those two approaches give the same result
-        >>> extent1 == extent2
+        >>> extent1.equals(extent2)
         True
     """
     return vectors.get_geodf(geom=[*xds.rst.bounds], crs=xds.rst.crs)
@@ -1548,25 +1728,35 @@ def get_footprint(xds: AnyXrDataStructure) -> gpd.GeoDataFrame:
     Get the real footprint of the product, excluding the nodata pixels
     (i.e. the valid extent, *emprise utile* in French)
 
-    .. WARNING::
+    Warning:
         With dask usage, this function is not lazy (yet) (it depends on :func:`vectorize`).
 
     Args:
-        xds (AnyRasterType): Path to the raster or a rasterio dataset or a xarray
+        xds (:any:`AnyRasterType`): Path to the raster or a rasterio dataset or a xarray
     Returns:
-        gpd.GeoDataFrame: Footprint as a GeoDataFrame
+        :class:`geopandas:geopandas.GeoDataFrame`: Footprint as a GeoDataFrame
 
     Example:
-        >>> raster_path = "path/to/raster.tif"
-        >>>
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326", nodata=0,
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.array([[1, 1, 2], [1, 2, 2], [0, 2, 2]], dtype="uint8"), 1)
         >>> footprint1 = get_footprint(raster_path)
         >>>
         >>> # or
-        >>> with rasterio.open(raster_path) as ds:
-        >>>     footprint2 = get_footprint(ds)
+        >>> with rasterio.open(str(raster_path)) as ds:
+        ...     footprint2 = get_footprint(ds)
         >>>
         >>> # Assert those two approaches give the same result
-        >>> footprint1 == footprint2
+        >>> footprint1.equals(footprint2)
         True
     """
     footprint = get_valid_vector(xds)
@@ -1592,7 +1782,7 @@ def merge_vrt(
     Args:
         paths (list[AnyPathStrType]): Paths of the rasters to be merged, with the same CRS.
             Deprecated alias: :code:`crs_paths`
-        merged_path (AnyPathStrType): Path to the merged raster. Deprecated alias: :code:`crs_merged_path`
+        merged_path (:any:`AnyPathStrType`): Path to the merged raster. Deprecated alias: :code:`crs_merged_path`
         abs_path (bool): If True, the VRT uses absolute paths; otherwise, relative paths (default)
         **kwargs: Other :code:`gdalbuildvrt` arguments (dashed CLI options, i.e. :code:`{"-srcnodata": "255"}`)
 
@@ -1603,9 +1793,9 @@ def merge_vrt(
         >>> mosaic_32630 = "path/to/mosaic_32630.vrt"
         >>> mosaic_32631 = "path/to/mosaic_32631.vrt"
         >>>
-        >>> # Create mosaic, one per CRS (longer to open)
-        >>> merge_vrt(paths_utm32630, mosaic_32630)
-        >>> merge_vrt(paths_utm32631, mosaic_32631, **{"-srcnodata": "255", "-vrtnodata": "0"})
+        >>> # Create mosaic, one per CRS (longer to open, needs gdalbuildvrt in PATH)
+        >>> merge_vrt(paths_utm32630, mosaic_32630)  # doctest: +SKIP
+        >>> merge_vrt(paths_utm32631, mosaic_32631, **{"-srcnodata": "255", "-vrtnodata": "0"})  # doctest: +SKIP
     """
     if "crs_paths" in kwargs:
         paths = kwargs.pop("crs_paths")
@@ -1744,21 +1934,38 @@ def merge_gtiff(
 
     Args:
         rasters_paths (list[AnyPathStrType]): Paths of the rasters to be merged
-        merged_path (AnyPathStrType): Path to the merged raster
+        merged_path (:any:`AnyPathStrType`): Path to the merged raster
         **kwargs: Other :code:`geoutils.merge_rasters` arguments
             (i.e. :code:`reference`, :code:`merge_algorithm`, :code:`resampling_method`, :code:`use_ref_bounds`).
             Arguments :code:`merge_rasters` doesn't accept are warned and dropped.
 
     Example:
-        >>> paths_utm32630 = ["path/to/raster1.tif", "path/to/raster2.tif", "path/to/raster3.tif"]
-        >>> paths_utm32631 = ["path/to/raster4.tif", "path/to/raster5.tif"]
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> first_path = AnyPath(tmp_dir.name) / "first.tif"
+        >>> second_path = AnyPath(tmp_dir.name) / "second.tif"
+        >>> with rasterio.open(
+        ...     str(first_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.full((3, 3), 1, dtype="uint8"), 1)
+        >>> with rasterio.open(
+        ...     str(second_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(3, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.full((3, 3), 2, dtype="uint8"), 1)
         >>>
-        >>> mosaic_32630 = "path/to/mosaic_32630.tif"
-        >>> mosaic_32631 = "path/to/mosaic_32631.tif"
-        >>>
-        >>> # Create mosaic, one by CRS !
-        >>> merge_gtiff(paths_utm32630, mosaic_32630)
-        >>> merge_gtiff(paths_utm32631, mosaic_32631)
+        >>> # Merge the two adjacent rasters into a single one
+        >>> merged_path = AnyPath(tmp_dir.name) / "merged.tif"
+        >>> merge_gtiff([first_path, second_path], merged_path)
+        >>> with rasterio.open(str(merged_path)) as merged:
+        ...     merged.width, merged.height, merged.dtypes
+        (6, 3, ('uint8',))
     """
     try:
         rasters_to_merge = [
@@ -1795,25 +2002,20 @@ def unpackbits(array: np.ndarray, nof_bits: int) -> np.ndarray:
         nof_bits (int): Number of bits to unpack
 
     Returns:
-        np.ndarray: Unpacked array
+        :class:`numpy:numpy.ndarray`: Unpacked array
 
     Example:
-        >>> bit_array = np.random.randint(5, size=[3,3])
-        array([[1, 1, 3],
-               [4, 2, 0],
-               [4, 3, 2]], dtype=uint8)
+        >>> import numpy as np
+        >>> bit_array = np.array([[1, 1, 3], [4, 2, 0], [4, 3, 2]], dtype="uint8")
         >>>
         >>> # Unpack 8 bits (8*1, as itemsize of uint8 is 1)
-        >>> unpackbits(bit_array, 8)
-        array([[[1, 0, 0, 0, 0, 0, 0, 0],
-                [1, 0, 0, 0, 0, 0, 0, 0],
-                [1, 1, 0, 0, 0, 0, 0, 0]],
-               [[0, 0, 1, 0, 0, 0, 0, 0],
-                [0, 1, 0, 0, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 0, 0, 0]],
-               [[0, 0, 1, 0, 0, 0, 0, 0],
-                [1, 1, 0, 0, 0, 0, 0, 0],
-                [0, 1, 0, 0, 0, 0, 0, 0]]], dtype=uint8)
+        >>> unpacked = unpackbits(bit_array, 8)
+        >>> unpacked.shape
+        (3, 3, 8)
+        >>> unpacked[0, 0].tolist()
+        [1, 0, 0, 0, 0, 0, 0, 0]
+        >>> unpacked[0, 2].tolist()
+        [1, 1, 0, 0, 0, 0, 0, 0]
     """
     xshape = list(array.shape)
     array = array.reshape([-1, 1])
@@ -1846,10 +2048,8 @@ def read_bit_array(
         np.ndarray | list[np.ndarray]: Binary mask or list of binary masks if a list of bit_id is given
 
     Example:
-        >>> bit_array = np.random.randint(5, size=[3,3])
-        array([[1, 1, 3],
-               [4, 2, 0],
-               [4, 3, 2]], dtype=uint8)
+        >>> import numpy as np
+        >>> bit_array = np.array([[1, 1, 3], [4, 2, 0], [4, 3, 2]], dtype="uint8")
         >>>
         >>> # Get the 2nd bit array
         >>> read_bit_array(bit_array, 2)
@@ -1903,6 +2103,14 @@ def read_uint8_array(
 
     Returns:
         np.ndarray | list[np.ndarray]: Binary mask or list of binary masks if a list of bit_id is given
+
+    Example:
+        >>> import numpy as np
+        >>> bit_array = np.array([[1, 1, 3], [4, 2, 0], [4, 3, 2]], dtype="int16")
+        >>>
+        >>> # Read the 0th bit (the array is cast to uint8 beforehand)
+        >>> read_uint8_array(bit_array, 0).tolist()
+        [[1, 1, 1], [0, 0, 0], [0, 1, 0]]
     """
     if isinstance(bit_mask, np.ndarray):
         bit_mask = np.nan_to_num(bit_mask)
@@ -1927,7 +2135,7 @@ def set_metadata(
     Useful when performing operations on xarray that result in metadata loss such as sums.
 
     Args:
-        naked_xda (xr.DataArray): DataArray to complete
+        naked_xda (xr.DataArray): :class:`xarray:xarray.DataArray` to complete
         mtd_xda (xr.DataArray): DataArray with the correct metadata
         new_name (str): New name for naked DataArray
 
@@ -1935,49 +2143,26 @@ def set_metadata(
         xr.DataArray: Complete DataArray
 
     Example:
-        >>> # xda: some xr.DataArray
-        >>> sum = xda + xda  # Sum loses its metadata here
-        <xarray.DataArray 'xda' (band: 1, y: 322, x: 464)>
-        array([[[nan, nan, nan, ..., nan, nan, nan],
-                [nan, nan, nan, ..., nan, nan, nan],
-                [nan, nan, nan, ..., nan, nan, nan],
-                ...,
-                [nan, nan, nan, ...,  2., nan, nan],
-                [nan, nan, nan, ...,  2., nan, nan],
-                [nan, nan, nan, ...,  2., nan, nan]]])
-        Coordinates:
-          * band         (band) int32 1
-          * y            (y) float64 4.798e+06 4.798e+06 ... 4.788e+06 4.788e+06
-          * x            (x) float64 5.411e+05 5.411e+05 ... 5.549e+05 5.55e+05
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> mtd = xr.DataArray(
+        ...     np.zeros((3, 3), dtype="uint8"), dims=("y", "x"), name="dem"
+        ... )
+        >>> mtd.attrs["units"] = "m"
+        >>> mtd = mtd.rio.set_spatial_dims(x_dim="x", y_dim="y", inplace=True)
+        >>> mtd = mtd.rio.write_crs("EPSG:4326", inplace=True)
         >>>
-        >>> # We need to set the metadata back (and we can set a new name)
-        >>> sum = set_metadata(sum, xda, new_name="sum")
-        <xarray.DataArray 'sum' (band: 1, y: 322, x: 464)>
-        array([[[nan, nan, nan, ..., nan, nan, nan],
-                [nan, nan, nan, ..., nan, nan, nan],
-                [nan, nan, nan, ..., nan, nan, nan],
-                ...,
-                [nan, nan, nan, ...,  2., nan, nan],
-                [nan, nan, nan, ...,  2., nan, nan],
-                [nan, nan, nan, ...,  2., nan, nan]]])
-        Coordinates:
-          * band         (band) int32 1
-          * y            (y) float64 4.798e+06 4.798e+06 ... 4.788e+06 4.788e+06
-          * x            (x) float64 5.411e+05 5.411e+05 ... 5.549e+05 5.55e+05
-            spatial_ref  int32 0
-        Attributes: (12/13)
-            grid_mapping:              spatial_ref
-            BandName:                  Band_1
-            RepresentationType:        ATHEMATIC
-            STATISTICS_COVARIANCES:    0.2358157950609785
-            STATISTICS_MAXIMUM:        2
-            STATISTICS_MEAN:           1.3808942647686
-            ...                        ...
-            STATISTICS_SKIPFACTORX:    1
-            STATISTICS_SKIPFACTORY:    1
-            STATISTICS_STDDEV:         0.48560665546817
-            STATISTICS_VALID_PERCENT:  80.07
-            original_dtype:            uint8
+        >>> # A sum loses the metadata
+        >>> doubled = mtd + mtd
+        >>>
+        >>> # Set the metadata back (and optionally a new name)
+        >>> fixed = set_metadata(doubled, mtd, new_name="double")
+        >>> fixed.name
+        'double'
+        >>> fixed.attrs["units"]
+        'm'
+        >>> fixed.rio.crs.to_epsg()
+        4326
     """
     from rioxarray.exceptions import MissingCRS
 
@@ -2006,27 +2191,26 @@ def set_nodata(xda: xr.DataArray, nodata_val: float) -> xr.DataArray:
     The encoded value is kept in the geoutils metadata.
 
     Args:
-        xda (xr.DataArray): DataArray
+        xda (xr.DataArray): :class:`xarray:xarray.DataArray`
         nodata_val (float): Nodata value
 
     Returns:
         xr.DataArray: DataArray with nodata set
 
     Example:
-        >>> A = xr.DataArray(dims=("x", "y"), data=np.zeros((3,3), dtype=np.uint8))
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> A = xr.DataArray(dims=("x", "y"), data=np.zeros((3, 3), dtype=np.uint8))
         >>> A[0, 0] = 1
-        <xarray.DataArray (x: 3, y: 3)>
-        array([[1, 0, 0],
-               [0, 0, 0],
-               [0, 0, 0]], dtype=uint8)
-        Dimensions without coordinates: x, y
         >>>
+        >>> # The nodata pixels become NaN, the value is kept in the metadata
         >>> A_nodata = set_nodata(A, 0)
-        <xarray.DataArray (x: 3, y: 3)>
-        array([[ 1., nan, nan],
-               [nan, nan, nan],
-               [nan, nan, nan]])
-        Dimensions without coordinates: x, y
+        >>> A_nodata.dtype
+        dtype('float32')
+        >>> float(A_nodata.attrs["_FillValue"])
+        0.0
+        >>> A_nodata.data.tolist()[0]
+        [1.0, nan, nan]
     """
     # Where removes encoding so save them and set them back in place
     encoding = xda.encoding
@@ -2056,7 +2240,7 @@ def where(
     If :code:`master_xda` is None, use it like :code:`xr.where`.
     Else, it outputs a :code:`xarray.DataArray` with the same dtype as :code:`master_xda`.
 
-    .. WARNING::
+    Warning:
         If you don't give a :code:`master_xda`,
         it is better to pass numpy arrays to :code:`if_false` and :code:`if_true` keywords
         as passing xarrays interferes with the output metadata (you may lose the CRS and so on).
@@ -2070,15 +2254,18 @@ def where(
         new_name (str): New name of the array
 
     Returns:
-        xr.DataArray: Where array with correct mtd and nodata pixels
+        :class:`xarray:xarray.DataArray`: Where array with correct mtd and nodata pixels
 
     Example:
+        >>> import numpy as np
+        >>> import xarray as xr
         >>> A = xr.DataArray(dims=("x", "y"), data=[[1, 0, 5], [np.nan, 0, 0]])
-        >>> mask_A = rasters.where(A > 3, 0, 1, A, new_name="mask_A")
-        <xarray.DataArray 'mask_A' (x: 2, y: 3)>
-        array([[ 1.,  1.,  0.],
-               [nan,  1.,  1.]])
-        Dimensions without coordinates: x, y
+        >>> mask_A = where(A > 3, 0, 1, A, new_name="mask_A")
+        >>> mask_A.name
+        'mask_A'
+        >>> # The nodata pixel of A is preserved as NaN
+        >>> mask_A.data.tolist()
+        [[1.0, 1.0, 0.0], [nan, 1.0, 1.0]]
     """
     # Enforce condition
     where_xda = xr.where(cond, if_true, if_false)
@@ -2115,7 +2302,7 @@ def hillshade(
     Aims to replace the `gdaldem CLI <https://gdal.org/programs/gdaldem.html>`_
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         azimuth (float): Azimuth of the light, in degrees. 0 if it comes from the top of the raster, 90 from the east, ...
         altitude (float): Altitude angle of the light, in degrees (90 is directly overhead).
             The deprecated :code:`zenith` keyword can still be used, in which case :code:`altitude = 90 - zenith`.
@@ -2124,6 +2311,29 @@ def hillshade(
 
     Returns:
         AnyXrDataStructure: Hillshade
+
+    Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> dem_path = AnyPath(tmp_dir.name) / "dem.tif"
+        >>> with rasterio.open(
+        ...     str(dem_path), "w", driver="GTiff", dtype="float32",
+        ...     width=5, height=5, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 5, 1, 1),
+        ... ) as out:
+        ...     out.write((np.arange(25) * 10).reshape(5, 5).astype("float32"), 1)
+        >>>
+        >>> hillshade_rst = hillshade(dem_path)
+        >>> hillshade_rst.name
+        'hillshade'
+        >>> hillshade_rst.rst.shape
+        (5, 5)
+        >>> # Valid pixels are strictly positive (edges are NaN)
+        >>> float(np.nanmax(hillshade_rst.data.compute())) > 0
+        True
     """
     if "zenith" in kwargs:
         logs.deprecation_warning(
@@ -2159,7 +2369,7 @@ def slope(
     Aims to replace the `gdaldem CLI <https://gdal.org/programs/gdaldem.html>`_
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         in_pct (bool): Outputs slope in percents
         in_rad (bool): Outputs slope in radians. Not taken into account if :code:`in_pct == True`
         **kwargs: Other :code:`xdem.dem.slope` arguments
@@ -2167,6 +2377,29 @@ def slope(
 
     Returns:
         AnyXrDataStructure: Slope
+
+    Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> dem_path = AnyPath(tmp_dir.name) / "dem.tif"
+        >>> with rasterio.open(
+        ...     str(dem_path), "w", driver="GTiff", dtype="float32",
+        ...     width=5, height=5, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 5, 1, 1),
+        ... ) as out:
+        ...     out.write((np.arange(25) * 10).reshape(5, 5).astype("float32"), 1)
+        >>>
+        >>> slope_rst = slope(dem_path)
+        >>> slope_rst.name
+        'slope'
+        >>> slope_rst.rst.shape
+        (5, 5)
+        >>> # Valid pixels are strictly positive (edges are NaN)
+        >>> float(np.nanmax(slope_rst.data.compute())) > 0
+        True
     """
     # 'name' is an internal option, not an xdem one
     name = kwargs.pop("name", "slope")
@@ -2179,9 +2412,9 @@ def slope(
     if in_pct:
         if not in_rad:
             slope *= DEG_2_RAD
-        slope = 100 * np.tan(xds)
+        slope = 100 * np.tan(slope)
 
-    slope = slope.rename(name)  # ty: ignore[missing-union-attribute]
+    slope = slope.rename(name)
     slope.attrs["long_name"] = "slope"
 
     return slope
@@ -2197,12 +2430,35 @@ def aspect(xds: xr.DataArray, **kwargs) -> AnyXrDataStructure:
     Compute the aspect of a DEM.
 
     Args:
-        xds (AnyRasterType): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
+        xds (:any:`AnyRasterType`): Path to the DEM, its dataset, its :code:`xarray` or a tuple containing its array and metadata
         **kwargs: Other :code:`xdem.dem.aspect` arguments
             Arguments it doesn't accept are warned and dropped
 
     Returns:
         AnyXrDataStructure: Aspect
+
+    Example:
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> from sertit import AnyPath
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> dem_path = AnyPath(tmp_dir.name) / "dem.tif"
+        >>> with rasterio.open(
+        ...     str(dem_path), "w", driver="GTiff", dtype="float32",
+        ...     width=5, height=5, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 5, 1, 1),
+        ... ) as out:
+        ...     out.write((np.arange(25) * 10).reshape(5, 5).astype("float32"), 1)
+        >>>
+        >>> aspect_rst = aspect(dem_path)
+        >>> aspect_rst.name
+        'aspect'
+        >>> aspect_rst.rst.shape
+        (5, 5)
+        >>> # Valid pixels are within [0, 360] (edges are NaN)
+        >>> float(np.nanmax(aspect_rst.data.compute())) <= 360
+        True
     """
     # 'name' is an internal option, not an xdem one
     name = kwargs.pop("name", "aspect")
@@ -2244,6 +2500,17 @@ def from_deg_to_meters(
 
     Returns:
         float: Distance in meters
+
+    Example:
+        >>> # 1 degree of latitude, at the Equator
+        >>> print(from_deg_to_meters(1))
+        111120.0
+        >>> # Longitudinal distance at lat 48.6: corrected for the latitude
+        >>> print(from_deg_to_meters(1, lat=48.6))
+        73484.97
+        >>> # Or averaged between lat and lon distances
+        >>> print(from_deg_to_meters(1, lat=48.6, average_lat_lon=True))
+        92302.49
     """
     dist = float(deg) * DEG_LAT_TO_M
 
@@ -2275,6 +2542,14 @@ def from_meters_to_deg(
 
     Returns:
         float: Distance in degrees
+
+    Example:
+        >>> # 111120 meters at the Equator: 1 degree
+        >>> print(from_meters_to_deg(111120))
+        1.0
+        >>> # Longitudinal distance at lat 48.6: corrected for the latitude
+        >>> print(from_meters_to_deg(10000, lat=48.6))
+        0.1360822
     """
     dist = float(meters) / DEG_LAT_TO_M
 
@@ -2307,11 +2582,15 @@ def classify(
         new_name (str): New name to be set
 
     Returns:
-        xr.DataArray: Classified raster
+        :class:`xarray:xarray.DataArray`: Classified raster
 
     Examples:
-        >>> dnbr = rasters.read(r"dNBR.tif")
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> dnbr = xr.DataArray(np.array([0.1, 0.5, 0.9]), dims=("y",))
         >>> fire_severity = classify(dnbr, [0.27, 0.66], [2, 3, 4])
+        >>> fire_severity.data.tolist()
+        [2.0, 3.0, 4.0]
     """
     assert len(values) == len(bins) + 1, (
         "The number of values should equal the number of bins plus one."
@@ -2378,7 +2657,7 @@ def reproject(
     Wraps geoutils' :code:`reproject` (:code:`xr.rst.reproject`) so that any
     :code:`AnyRasterType` can be reprojected and the result returned as a :code:`xarray`.
 
-    .. WARNING::
+    Warning:
         RPC management is much more complex and necessitates more arguments.
 
         Cloud-stored DEM cannot be used as is. They will be cached and then used.
@@ -2395,25 +2674,25 @@ def reproject(
         more insights.
 
     Args:
-        src_xda (AnyRasterType): Raster to be reprojected
+        src_xda (:any:`AnyRasterType`): Raster to be reprojected
         pixel_size (float): Destination pixel size (in the destination CRS units). If not provided, the pixel size will be deduced from other parameters.
         shape (tuple[int, int]): Destination shape (height, width). If not provided, the shape will be deduced from other parameters. Supersedes :code:`pixel_size`.
-        resampling (Resampling): Resampling method. Defaults to :code:`Resampling.bilinear`.
+        resampling (Resampling): :class:`rasterio:rasterio.enums.Resampling` method. Defaults to :code:`Resampling.bilinear`.
         dst_crs (CRS): Destination CRS. If not provided, the source CRS will be used.
         nodata (float): Nodata value for the destination raster. If not provided, the nodata value will be retrieved from the source raster.
         num_threads (int): Number of threads to use for parallel processing. If not provided, set to the number of CPU cores minus 2.
-        name (str): Name of the output DataArray.
-        dem_path (AnyPathStrType): Path to the DEM, only used if the raster carries RPCs.
+        name (str): Name of the output :class:`xarray:xarray.DataArray`.
+        dem_path (:any:`AnyPathStrType`): Path to the DEM, only used if the raster carries RPCs.
         extent (gpd.GeoDataFrame): Extent used to subset the DEM, only used if the raster carries RPCs.
         vcrs (str | int): Vertical CRS of the DEM, only used if the raster carries RPCs. Can be automatically deduced in some cases (COPDEM, etc.). Better to set it to be sure.
-        caching_folder (AnyPathStrType): Folder where to cache temporary files. If not provided, a temporary folder will be created and deleted at the end of the process. Only used if the raster carries RPCs.
+        caching_folder (:any:`AnyPathStrType`): Folder where to cache temporary files. If not provided, a temporary folder will be created and deleted at the end of the process. Only used if the raster carries RPCs.
         **kwargs: Other arguments passed to the DEM preprocessing (only used when the raster carries RPCs).
 
     Returns:
         xr.DataArray: Reprojected raster
 
     Examples:
-        Example with RPCs
+        Example with RPCs (needs a raster carrying RPCs and a DEM, not available offline)
         >>> # Imports
         >>> import logging
         >>> from sertit import AnyPath, logs, rasters
@@ -2424,16 +2703,16 @@ def reproject(
         >>> copdem_path = AnyPath("Copernicus_DSM_10_S07_00_E106_00_DEM.tif")
         >>>
         >>> # Reproject (the RPCs are read from the raster itself)
-        >>> rpc_reproj = rasters.reproject(spot_path, dem_path=copdem_path, dst_crs="epsg:4326", nodata=0)
+        >>> rpc_reproj = rasters.reproject(spot_path, dem_path=copdem_path, dst_crs="epsg:4326", nodata=0)  # doctest: +SKIP
         [DEBUG] - Orthorectifying data with Copernicus_DSM_10_S07_00_E106_00_DEM.tif
         >>>
         >>> # See if we have a CRS
-        >>> rpc_reproj.rst.crs.to_epsg()
+        >>> rpc_reproj.rst.crs.to_epsg()  # doctest: +SKIP
         4326
         >>>
         >>> # See if the coordinates are correctly set (lon = 106,x, lat = -6,x)
         >>> # These coordinates correspond to the tile of the DEM in input (S07_00_E106_00)
-        >>> rpc_reproj.coords
+        >>> rpc_reproj.coords  # doctest: +SKIP
         Coordinates:
           * x            (x) float64 40kB 106.6 106.6 106.6 106.6 ... 107.0 107.0 107.0
           * y            (y) float64 46kB -6.0 -6.0 -6.0 -6.0 ... -6.421 -6.421 -6.421
@@ -2441,14 +2720,30 @@ def reproject(
             spatial_ref  int64 8B 0
 
         Example of very simple reprojections
+        >>> import tempfile
+        >>> import numpy as np
+        >>> import rasterio
+        >>> tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        >>> raster_path = AnyPath(tmp_dir.name) / "raster.tif"
+        >>> with rasterio.open(
+        ...     str(raster_path), "w", driver="GTiff", dtype="uint8",
+        ...     width=3, height=3, count=1, crs="EPSG:4326",
+        ...     transform=rasterio.transform.from_origin(0, 3, 1, 1),
+        ... ) as out:
+        ...     out.write(np.ones((3, 3), dtype="uint8"), 1)
+        >>> xda = read(raster_path)
+        >>>
         >>> # Reproject to change the pixel size of the raster
-        >>> rasters.reproject(xda, pixel_size=60)
-
+        >>> reproject(xda, pixel_size=0.5).rst.shape
+        (6, 6)
+        >>>
         >>> # Reproject to a specific shape
-        >>> rasters.reproject(xda, shape=(161, 232))
-
+        >>> reproject(xda, shape=(5, 5)).rst.shape
+        (5, 5)
+        >>>
         >>> # Reproject to a specific CRS
-        >>> rasters.reproject(xda, dst_crs="EPSG:4326")
+        >>> reproject(xda, dst_crs="EPSG:32631").rst.crs.to_epsg()
+        32631
     """
 
     # Get num threads
@@ -2542,9 +2837,9 @@ def __preprocess_dem(
     A DEM relative to a geoid/areoid must be converted so that its heights are relative to an ellipsoid. This must be done for any Copernicus and SRTM DEMs.
 
     Args:
-        dem_path (AnyPathType): DEM path
+        dem_path (:any:`AnyPathType`): DEM path
         src_extent (gpd.GeoDataFrame): Source extent
-        caching_folder (AnyPathType): Folder where to cache the DEM
+        caching_folder (:any:`AnyPathType`): Folder where to cache the DEM
         vcrs (str | int): Vertical CRS to use. "Ellipsoid", "EGM08", "EGM96" or EPSG code
 
     Returns:
@@ -2629,7 +2924,7 @@ def __rpc_gdal_options(dem_path: AnyPathStrType):
     Add RPC-specific options to the GDAL kwargs (to be passed to rioxarray or rasterio)
 
     Args:
-        dem_path (AnyPathStrType): DEM path
+        dem_path (:any:`AnyPathStrType`): DEM path
 
     Returns:
         dict: Updated options

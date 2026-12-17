@@ -125,3 +125,13 @@ Releases are made by tagging a commit on `main`, as in EOReader:
 * Update `README.md` and `CHANGES.md`.
 * Update the version in `sertit/__meta__.py` (`__version__`).
 * Push local `main`, then create a GitHub release with a `v*` tag: this triggers the PyPI publish workflow (`.github/workflows/publish.yml`), and conda-forge packaging follows automatically.
+
+
+### Update notebooks
+
+* Run the notebooks in a dedicated docker container that points to the data.
+* Be sure you have the latest version of EOReader installed (why not installing it in editable mode) `pip install -e <path-to-sertit-utils>`
+* `cd <path-to-sertit-utils>`
+* Run sphinx (here with 14 CPUs) `sphinx-build docs docs/_build/html -E -j 14`
+* Zip the `sertit-utils/docs/_build.jupyter_cache` folder 
+* Place it where the path given by the `JUPYTER_CACHE_URL` environment variable points (used in the `readthedocs.yml` file)

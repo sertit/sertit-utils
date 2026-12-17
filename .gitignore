@@ -11,12 +11,14 @@ __pycache__/
 .coverage
 cov.xml
 *.lock
+.project
+.opencode
 
 # Build options
 build/
 *.egg-info/
 dist
-
+docs/_*
 # Vectors
 *.gfs
 
