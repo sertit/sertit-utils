@@ -122,14 +122,16 @@ def _s3fs_configs() -> list[dict[str, Any]]:
         {
             "name": "endpoint_url",
             "kwargs": "endpoint",
-            "env": "AWS_S3_ENDPOINT",
+            "env": "AWS_ENDPOINT_URL",
             "prefix": "https://",
         },
+        # Environment variables are taken into order, so AWS_S3_ENDPOINT overrides AWS_ENDPOINT_URL
+        # This is the wanted behaviour
         {
             "name": "endpoint_url",
             "kwargs": "endpoint",
-            "env": "AWS_ENDPOINT_URL",
-            "prefix": "",
+            "env": "AWS_S3_ENDPOINT",
+            "prefix": "https://",
         },
         {"name": "key", "kwargs": "aws_access_key_id", "env": "AWS_ACCESS_KEY_ID"},
         {
