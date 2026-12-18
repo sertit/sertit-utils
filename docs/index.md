@@ -5,23 +5,24 @@
 
 ```{eval-rst}
 .. toctree::
-   :maxdepth: 3
+   :maxdepth: 1
    :caption: For Users
+   
+   migration_v1_to_v2
 ```
 
-
-```{toctree}
----
-maxdepth: 2
-caption: Contents:
----
-notebooks/getting_started.ipynb
-notebooks/cloud_rasters_upath_dask.ipynb
-notebooks/reading_archives.ipynb
-notebooks/paths_and_files.ipynb
-notebooks/vectors_and_geometry.ipynb
-migration_v1_to_v2
-notebooks/migration_from_1x.ipynb
+```{eval-rst}
+.. toctree::
+    :maxdepth: 1
+    :caption: Notebooks
+    :hidden:
+    
+    notebooks/getting_started
+    notebooks/paths_and_files
+    notebooks/cloud_rasters_upath_dask
+    notebooks/vectors_and_geometry
+    notebooks/reading_archives
+    notebooks/migration_from_1x
 ```
 
 ```{eval-rst}

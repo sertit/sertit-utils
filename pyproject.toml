@@ -38,7 +38,7 @@ dependencies = [
     "psutil",
     "pyyaml",
     "universal_pathlib>=0.3",
-    "s3fs",
+    "s3fs>=2025.12.0",
     "xarray>=2024.06.0",
 ]
 
@@ -134,8 +134,9 @@ allowed-unresolved-imports = [
 ]
 
 [tool.ty.src]
-# ``ci/`` holds the test suite and CI helpers, which are not part of the
-# distributed ``sertit`` package; keep type-checking scoped to the library.
+# ``ci/`` holds the test suite and CI helpers, ``docs/`` the Sphinx
+# configuration; neither is part of the distributed ``sertit`` package.
+# Keep type-checking scoped to the library.
 exclude = ["ci", "docs"]
 
 # mypy options (optional, local type-checking; not part of the CI gate)

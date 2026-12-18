@@ -45,8 +45,8 @@ def AnyPath(*args: Any, **kwargs: Any) -> UPath:
     Bare :code:`s3://` paths built while :code:`AWS_S3_ENDPOINT` is set without
     :code:`AWS_ENDPOINT_URL` warn: botocore does not read the legacy name.
 
-    For S3 paths, the S3 session is automatically refreshed to best follow the environment's current state.
-    Pass :code:`refresh_session=False` to prevent this behaviour.
+    By design, AnyPath will need to refresh botocore's session to apply an environment change if :code:`storage_options` is not given.
+    Pass :code:`refresh_session=True` to enforce this behaviour.
 
     Args:
         *args: Path components, as str, :code:`pathlib.Path` or :code:`UPath`
@@ -79,7 +79,7 @@ def AnyPath(*args: Any, **kwargs: Any) -> UPath:
         )
 
     # Handle session refreshing without having the user to manually import aiobotocore
-    refresh = kwargs.pop("refresh_session", True)
+    refresh = kwargs.pop("refresh_session", None)
     if refresh:
         from aiobotocore.session import AioSession
 

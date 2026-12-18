@@ -118,7 +118,7 @@ def core_fct():
             CI_SERTIT_S3: "1",
         }
     ):
-        # Test s3_env and its internal S3 filesystem setup (called inside)
+        # Test s3_storage_options: the "unistra" profile is picked up automatically
         raster_path = AnyPath(
             "s3://sertit-ci/sertit_utils",
             **s3_storage_options(),
@@ -170,3 +170,32 @@ def test_define_s3_client_deprecated():
     """define_s3_client is a deprecated no-op kept for sertit 1.x compatibility"""
     with pytest.warns(DeprecationWarning):
         assert define_s3_client() is None
+
+
+def test_unistra_s3_storage_options_kwargs():
+    """Endpoint and profile given by the caller override the Unistra defaults"""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        credentials_file = os.path.join(tmp_dir, "credentials")
+        with open(credentials_file, "w") as f:
+            f.write("[unistra]\naws_access_key_id=k\naws_secret_access_key=s\n")
+        with tempenv.TemporaryEnvironment(
+            {
+                "AWS_SHARED_CREDENTIALS_FILE": credentials_file,
+                AWS_S3_ENDPOINT: None,
+                "AWS_ENDPOINT_URL": None,
+                "AWS_S3_PROFILE": None,
+                AWS_ACCESS_KEY_ID: None,
+                AWS_SECRET_ACCESS_KEY: None,
+            }
+        ):
+            # Unistra's endpoint and auto-detected profile by default
+            opts = s3_storage_options()
+            assert opts["endpoint_url"] == "https://s3.unistra.fr"
+            assert opts["profile"] == "unistra"
+
+            # The documented kwargs are accepted and override the defaults
+            opts = s3_storage_options(endpoint="other.example.org")
+            assert opts["endpoint_url"] == "https://other.example.org"
+
+            opts = s3_storage_options(profile_name="custom")
+            assert opts["profile"] == "custom"

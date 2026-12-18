@@ -84,7 +84,7 @@ def s3_env(*args, **kwargs):
 
 def s3_storage_options(**kwargs) -> dict[str, Any]:
     """
-    Build s3fs-style storage options from sertit's S3 configuration, with a forced Unistra endpoint.
+    Build s3fs-style storage options from sertit's S3 configuration, with Unistra's endpoint by default.
 
     Precedence, least to greatest: defaults, given arguments, AWS environment
     variables (:code:`AWS_ACCESS_KEY_ID`, ...).
@@ -107,7 +107,9 @@ def s3_storage_options(**kwargs) -> dict[str, Any]:
         >>> pth = AnyPath("s3://sertit-utils/data/key.tif", **s3_storage_options())  # doctest: +SKIP
     """
     extra_args = _use_unistra_profile_if_existing()
-    return s3.s3_storage_options(endpoint=UNISTRA_S3_ENDPOINT, **extra_args, **kwargs)
+    endpoint = kwargs.pop("endpoint", UNISTRA_S3_ENDPOINT)
+    extra_args.update(kwargs)  # given arguments win over the auto-detected profile
+    return s3.s3_storage_options(endpoint=endpoint, **extra_args)
 
 
 @contextmanager
@@ -232,7 +234,9 @@ def does_unistra_profile_exist() -> bool:
 
 
 def _use_unistra_profile_if_existing() -> dict:
-    """"""
+    """
+    Return the "unistra" profile argument if the profile exists, else an empty dict.
+    """
     return {"profile_name": "unistra"} if does_unistra_profile_exist() else {}
 
 

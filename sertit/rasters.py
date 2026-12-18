@@ -1628,12 +1628,30 @@ def sieve(
         >>> np.unique(sieved_xds.data).tolist()
         [1]
     """
-    if xds.dtype.kind not in "biu":
+    if dask.is_chunked(xds):
+        LOGGER.warning("'sieve' function is not lazy yet. Computing the raster.")
+        xds = xds.compute()
+
+    # A Dataset has no .dtype: check the dtype of every variable
+    if isinstance(xds, xr.Dataset):
+        needs_cast = any(dtype.kind not in "biu" for dtype in xds.dtypes.values())
+    else:
+        needs_cast = xds.dtype.kind not in "biu"
+    if needs_cast:
         LOGGER.warning(
             "Sieving takes classified rasters. Converting the raster to uint8."
         )
-        # Preserve attributes and encodings
-        xds = xds.copy(data=xds.astype("uint8"))
+        # Preserve attributes and encodings: Dataset.astype drops the
+        # variables' encoding, so cast variable by variable
+        if isinstance(xds, xr.Dataset):
+            xds = xds.copy(
+                data={
+                    name: var.copy(data=var.astype("uint8"))
+                    for name, var in xds.data_vars.items()
+                }
+            )
+        else:
+            xds = xds.copy(data=xds.astype("uint8"))
 
     return xds.rst.sieve(size=sieve_thresh, connectivity=connectivity)
 
@@ -2692,7 +2710,9 @@ def reproject(
         xr.DataArray: Reprojected raster
 
     Examples:
+
         Example with RPCs (needs a raster carrying RPCs and a DEM, not available offline)
+
         >>> # Imports
         >>> import logging
         >>> from sertit import AnyPath, logs, rasters
@@ -2720,6 +2740,7 @@ def reproject(
             spatial_ref  int64 8B 0
 
         Example of very simple reprojections
+
         >>> import tempfile
         >>> import numpy as np
         >>> import rasterio

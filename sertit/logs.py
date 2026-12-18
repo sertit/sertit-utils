@@ -28,6 +28,7 @@ SU_NAME = "sertit"
 def init_logger(*args, **kwargs) -> None:
     """
     Init the right logger according to the SERTIT_LOGGER_TYPE environment variable:
+
     - if SERTIT_LOGGER_TYPE is not set or "TERMINAL_BASIC", it creates a logger which outputs to STDOUT. Convenient for CLI tools
     - if SERTIT_LOGGER_TYPE == "BACKEND_SUBPROCESS", logs are printed as JSON objects to STDOUT.
       Convenient if you want to stream logs to another process via STDOUT.

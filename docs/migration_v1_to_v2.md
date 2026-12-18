@@ -81,8 +81,8 @@ variables are meaningless.
 ### Three ways to provide access
 
 **1. Per-path storage options (recommended).** `s3.s3_storage_options()`
-resolves sertit's configuration (given arguments, then AWS environment
-variables, then AWS profile) into ready-to-use s3fs options:
+resolves sertit's configuration (defaults, then given arguments, then AWS
+environment variables) into ready-to-use s3fs options:
 
 ```python
 from sertit import AnyPath, rasters
@@ -102,6 +102,17 @@ p = AnyPath(
     "s3://public-bucket/key.tif",
     **s3_storage_options(endpoint="s3.public.example.org", no_sign_request=True),
 )
+```
+
+For data stored behind Unistra's endpoint, `unistra.s3_storage_options()`
+does the same, defaulting to Unistra's endpoint and the "unistra" profile
+when one exists:
+
+```python
+from sertit import AnyPath
+from sertit.unistra import s3_storage_options
+
+p = AnyPath("s3://sertit-geodatastore/key.tif", **s3_storage_options())
 ```
 
 **2. Standard AWS environment variables.** s3fs reads the botocore chain by
