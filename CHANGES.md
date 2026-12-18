@@ -26,6 +26,8 @@
    - Rename `crs_paths`, `crs_merged_path` into `paths`, `merged_path` in `rasters.merge_vrt` (old names warned and bridged)
 - **BREAKING CHANGES**: Drop `rasters.reproject`'s `ortho_path` to better comply with dask workflows (writing parts should be kept outside of functions) ([#27](https://github.com/sertit/sertit-utils/issues/27))
 - **BREAKING CHANGES**: Remove deprecated `UNISTRA_S3_ENPOINT` (with typo)
+- **BREAKING CHANGES**: `display.scale`/`scale_to_uint8` no longer specially support numpy masked arrays: their masked positions are handled as NaNs (ignored in the percentiles) and plain `numpy.ndarray`s are returned ([#97](https://github.com/sertit/sertit-utils/issues/97))
+- **ENH: Modernise the `display` module: `scale` and `scale_to_uint8` handle xarray DataArrays (dask-lazy) in addition to numpy arrays, and accept `stretch_min`/`stretch_max` stretch percentiles** ([#97](https://github.com/sertit/sertit-utils/issues/97))
 - **ENH: Factorise all geospatial optional deps in `sertit[geo]` and make geopandas optional** ([#88](https://github.com/sertit/sertit-utils/issues/88))
 - **ENH: Factorise optional requirements through a decorator**
 - **ENH: Create `archives` module, moving archive-related functions from `files` and `path`** ([#84](https://github.com/sertit/sertit-utils/issues/84))
