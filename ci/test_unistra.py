@@ -34,6 +34,7 @@ from sertit.unistra import (
     get_db3_path,
     get_geodatastore,
     s3_env,
+    s3_storage_options,
     unistra_s3,
 )
 
@@ -101,6 +102,26 @@ def core_fct():
         raster_path = AnyPath(
             "s3://sertit-ci/sertit_utils",
             **s3.s3_storage_options(endpoint="s3.unistra.fr", profile_name="unistra"),
+        ).joinpath("DATA", "rasters", "raster.tif")
+        assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
+        assert raster_path.is_file()
+        assert rasterio.open(str(raster_path)).count == 1
+        assert rasters.read(raster_path).rio.count == 1
+
+    with tempenv.TemporaryEnvironment(
+        {
+            s3.USE_S3_STORAGE: "1",
+            AWS_ACCESS_KEY_ID: None,
+            AWS_SECRET_ACCESS_KEY: None,
+            AWS_S3_ENDPOINT: None,
+            "AWS_SHARED_CREDENTIALS_FILE": filename,
+            CI_SERTIT_S3: "1",
+        }
+    ):
+        # Test s3_env and its internal S3 filesystem setup (called inside)
+        raster_path = AnyPath(
+            "s3://sertit-ci/sertit_utils",
+            **s3_storage_options(),
         ).joinpath("DATA", "rasters", "raster.tif")
         assert raster_path.fs.endpoint_url == "https://s3.unistra.fr"
         assert raster_path.is_file()

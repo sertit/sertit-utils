@@ -136,7 +136,7 @@ allowed-unresolved-imports = [
 [tool.ty.src]
 # ``ci/`` holds the test suite and CI helpers, which are not part of the
 # distributed ``sertit`` package; keep type-checking scoped to the library.
-exclude = ["ci"]
+exclude = ["ci", "docs"]
 
 # mypy options (optional, local type-checking; not part of the CI gate)
 [tool.mypy]

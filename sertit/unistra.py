@@ -25,7 +25,7 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sertit import AnyPath, s3
 from sertit.logs import SU_NAME, deprecation_warning
@@ -77,9 +77,37 @@ def s3_env(*args, **kwargs):
     """
     _set_aws_file_path()
     use_s3 = kwargs.pop("use_s3_env_var", USE_S3_STORAGE)
-    extra_args = {"profile_name": "unistra"} if does_unistra_profile_exist() else {}
+    extra_args = _use_unistra_profile_if_existing()
     extra_args["endpoint"] = UNISTRA_S3_ENDPOINT
     return s3.s3_env(use_s3_env_var=use_s3, **extra_args)(*args, **kwargs)
+
+
+def s3_storage_options(**kwargs) -> dict[str, Any]:
+    """
+    Build s3fs-style storage options from sertit's S3 configuration, with a forced Unistra endpoint.
+
+    Precedence, least to greatest: defaults, given arguments, AWS environment
+    variables (:code:`AWS_ACCESS_KEY_ID`, ...).
+    Cloud paths carry these options, nothing is set globally. Works with s3fs
+    alone, no geo extras needed. Keys without a value are omitted, except
+    :code:`anon` (defaults to :code:`False`).
+
+    Args:
+        **kwargs: endpoint, profile_name, requester_pays, no_sign_request,
+            aws_access_key_id, aws_secret_access_key, aws_session_token
+
+    Returns:
+        dict: s3fs-style storage options (:code:`endpoint_url`, :code:`key`,
+            :code:`secret`, :code:`token`, :code:`anon`, :code:`requester_pays`,
+            :code:`profile`)
+
+    Example:
+        >>> from sertit import AnyPath
+        >>> from sertit.unistra import s3_storage_options
+        >>> pth = AnyPath("s3://sertit-utils/data/key.tif", **s3_storage_options())  # doctest: +SKIP
+    """
+    extra_args = _use_unistra_profile_if_existing()
+    return s3.s3_storage_options(endpoint=UNISTRA_S3_ENDPOINT, **extra_args, **kwargs)
 
 
 @contextmanager
@@ -114,7 +142,7 @@ def unistra_s3() -> Generator[None]:
     """
     _set_aws_file_path()
     try:
-        extra_args = {"profile_name": "unistra"} if does_unistra_profile_exist() else {}
+        extra_args = _use_unistra_profile_if_existing()
         extra_args["endpoint"] = UNISTRA_S3_ENDPOINT
         with temp_s3(**extra_args):
             yield
@@ -169,10 +197,7 @@ def get_geodatastore() -> AnyPathType:
         _set_aws_file_path()
         return AnyPath(
             "s3://sertit-geodatastore",
-            **s3.s3_storage_options(
-                endpoint=UNISTRA_S3_ENDPOINT,
-                profile_name="unistra" if does_unistra_profile_exist() else None,
-            ),
+            **s3_storage_options(),
         )
     else:
         try:
@@ -204,6 +229,11 @@ def does_unistra_profile_exist() -> bool:
     else:  # pragma: no cover
         config.read(str(credentials_path))
         return "unistra" in config.sections()
+
+
+def _use_unistra_profile_if_existing() -> dict:
+    """"""
+    return {"profile_name": "unistra"} if does_unistra_profile_exist() else {}
 
 
 def _set_aws_file_path() -> None:
